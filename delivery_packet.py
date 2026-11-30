@@ -8,6 +8,83 @@ from tempfile import TemporaryDirectory
 from source_bundle import resolve_file, safe_relative, sha256_file
 from semantic_index import MODEL_ID, REVISION, verified_media_path
 
+COMPOSED_INFERENCE_BACKENDS = {"gemma2_base", "lexical"}
+
+
+def reusable_source(delivery):
+    """Verified reusable original bytes: a verified bundle or an archive-verified snapshot.
+
+    A bundle is verified by its own digests and declared revision. A named-file
+    snapshot is only reusable when the original prompt archive still matches it.
+    """
+    if not delivery.get("files"):
+        return False
+    tier = delivery.get("tier")
+    if tier == "source_bundle":
+        return delivery.get("bundle_status") == "verified"
+    if tier == "source_snapshot":
+        return (delivery.get("snapshot_verified") is True
+                or (delivery.get("original_prompt_entry") or {}).get("status") == "verified")
+    return False
+
+
+def composed_selection(selection):
+    """Validate reusable-only composition: unique items, slots covering exactly those IDs.
+
+    A composed build assembles verified original elements from separate source sites.
+    It never claims positive checkpoint coverage, so no training evidence is allowed.
+    """
+    slots = selection.get("composition_slots")
+    if not isinstance(slots, list) or not slots:
+        raise ValueError("A composed packet requires at least one composition slot")
+    names, selected = set(), []
+    for slot in slots:
+        if not isinstance(slot, dict):
+            raise ValueError("Composition slots must be records")
+        name, reference_id = slot.get("name"), slot.get("reference_id")
+        if not isinstance(name, str) or not name.strip() or name.casefold() in names:
+            raise ValueError("Composition slots require unique names")
+        if not isinstance(reference_id, str) or not reference_id.strip():
+            raise ValueError(f"Composition slot {name} requires a selected reference ID")
+        names.add(name.casefold())
+        selected.append(reference_id)
+    items = selection.get("items")
+    if not isinstance(items, list) or not items or not all(isinstance(item, dict) for item in items):
+        raise ValueError("A composed packet requires one item per selected reference")
+    ids = [item.get("id") for item in items]
+    if not all(isinstance(record_id, str) and record_id.strip() for record_id in ids) or len(set(ids)) != len(ids):
+        raise ValueError("Composed items require one entry per unique selected reference ID")
+    if set(ids) != set(selected):
+        missing = sorted(set(selected) - set(ids))
+        extra = sorted(set(ids) - set(selected))
+        raise ValueError(f"Composed items must cover every slot exactly: missing {missing}, extra {extra}")
+    if "training" in selection or any("training" in item for item in items):
+        raise ValueError("A composed packet cannot assert checkpoint training evidence")
+    uncovered = selection.get("uncovered_slots", [])
+    if (not isinstance(uncovered, list) or not all(isinstance(name, str) and name.strip() for name in uncovered)
+            or set(name.casefold() for name in uncovered) & names):
+        raise ValueError("Uncovered slots must be named once and must not also be composed")
+    inference = selection.get("inference")
+    if not isinstance(inference, dict) or inference.get("backend") not in COMPOSED_INFERENCE_BACKENDS:
+        raise ValueError(f"Composed inference backend must be one of {sorted(COMPOSED_INFERENCE_BACKENDS)}")
+    model = inference.get("model") if inference.get("model") is not None else ""
+    if not isinstance(model, str) or (inference["backend"] != "lexical" and not model.strip()):
+        raise ValueError("A model-backed composed packet requires its retrieval model")
+    if "record_ids" in inference and inference["record_ids"] != ids:
+        raise ValueError("Composed inference record IDs must list the selected items in order")
+    return [{"name": slot["name"], "reference_id": slot["reference_id"]} for slot in slots]
+
+
+def dependency_list(value):
+    """Normalize declared dependencies so a receipt can echo them exactly."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return [item.strip() for item in value.split(",") if item.strip()]
+    if isinstance(value, list) and all(isinstance(item, str) and item.strip() for item in value):
+        return list(value)
+    raise ValueError("Declared dependencies must be a list or comma-separated package names")
+
 
 def export_packet(packet, destination):
     """No execution, network access or overwriting. Export only verified bytes."""
@@ -15,10 +92,18 @@ def export_packet(packet, destination):
     if destination.exists():
         raise FileExistsError(f"Export destination already exists: {destination}")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    entries = packet.get("items", [])
-    if "blueprint" in packet:
-        entries = [slot["selected"] for slot in [packet["blueprint"], *packet["sections"]]
-                   if slot.get("selected") and not slot.get("uses_blueprint")]
+    composed_slots = None
+    if "composition_slots" in packet:
+        composed_slots = composed_selection(packet)
+        entries = packet["items"]
+        for entry in entries:
+            if not reusable_source(entry.get("delivery") or {}):
+                raise ValueError(f"A composed selection requires verified reusable source: {entry.get('id')}")
+    else:
+        entries = packet.get("items", [])
+        if "blueprint" in packet:
+            entries = [slot["selected"] for slot in [packet["blueprint"], *packet["sections"]]
+                       if slot.get("selected") and not slot.get("uses_blueprint")]
     if not entries:
         raise ValueError("No selected references to export")
     records = []
@@ -94,7 +179,7 @@ def export_packet(packet, destination):
                     if target is not None and target.is_relative_to(root) and target.is_file():
                         target.unlink()
             bundle = delivery.get("source_bundle") or {}
-            dependencies = bundle.get("dependencies", entry.get("material", {}).get("npm_deps"))
+            dependencies = dependency_list(bundle.get("dependencies", entry.get("material", {}).get("npm_deps")))
             records.append({"id": reference, "source": entry["source"], "url": entry["url"],
                             "retrieval": entry.get("retrieval"), "score": entry.get("score"),
                             "tier": delivery["tier"], "license": delivery.get("license"),
@@ -112,6 +197,10 @@ def export_packet(packet, destination):
         manifest = {"version": 1, "query": packet.get("query", packet.get("brief")),
                     "backends": packet.get("backends"), "records": records,
                     "complete_build_verified": False}
+        if composed_slots is not None:
+            manifest["composition_slots"] = composed_slots
+            manifest["inference"] = packet["inference"]
+            manifest["uncovered_slots"] = list(packet.get("uncovered_slots") or [])
         if "training" in packet:
             manifest["training"] = packet["training"]
         if "mode_scope" in packet:
@@ -205,8 +294,77 @@ def verify_trained_inputs(manifest, receipt, build_root, packet_root):
     return result
 
 
+def verify_composed_inputs(manifest, receipt, build_root, packet_root):
+    """Check a composed build against its reusable selection and exported originals.
+
+    Every selected reference must be integrated from its exported original bytes, with
+    the declared dependencies preserved. The receipt cannot add, drop or reselect one.
+    """
+    slots = composed_selection({"composition_slots": manifest.get("composition_slots"),
+                                "uncovered_slots": manifest.get("uncovered_slots", []),
+                                "items": manifest.get("records"),
+                                "inference": manifest.get("inference")})
+    record_ids = [record["id"] for record in manifest["records"]]
+    if "record_ids" in manifest["inference"] and manifest["inference"]["record_ids"] != record_ids:
+        raise ValueError("Composed inference record IDs disagree with the manifest selections")
+    receipt_records = receipt.get("records")
+    if not isinstance(receipt_records, list) or not all(isinstance(item, dict) for item in receipt_records):
+        raise ValueError("A composed receipt requires a records list")
+    declared = {}
+    for item in receipt_records:
+        record_id = item.get("reference_id")
+        if record_id in declared:
+            raise ValueError("The receipt must map every composition reference exactly once")
+        declared[record_id] = item
+    if set(declared) != set(record_ids):
+        raise ValueError("The receipt must map every composition reference exactly once")
+
+    verified, destinations = {}, {}
+    for record in manifest["records"]:
+        record_id = record["id"]
+        if record.get("tier") not in {"source_bundle", "source_snapshot"}:
+            raise ValueError(f"No verified reusable source for {record_id}")
+        originals, required = exported_inputs(record, packet_root)
+        if not originals or not required:
+            raise ValueError(f"No exported original source for {record_id}")
+        mapping = declared[record_id]
+        dependencies = mapping.get("dependencies", [])
+        if not isinstance(dependencies, list) or not all(isinstance(name, str) and name.strip()
+                                                         for name in dependencies):
+            raise ValueError(f"Composition dependencies must be package names for {record_id}")
+        declared_dependencies = record.get("dependencies") or []
+        if sorted(dependencies) != sorted(declared_dependencies):
+            raise ValueError(f"The receipt must preserve every declared dependency for {record_id}")
+        files = mapping.get("files")
+        if not isinstance(files, list):
+            raise ValueError(f"Composition mappings require a files list for {record_id}")
+        inputs = {}
+        for item in files:
+            source = item.get("source")
+            target = str(safe_relative(item.get("path")))
+            if source not in originals or source in inputs:
+                raise ValueError(f"Unknown source or duplicate integration mapping: {record_id}/{source}")
+            expected = originals[source]
+            destination = resolve_file(build_root, target)
+            destination_key = str(destination).casefold()
+            if destinations.get(destination_key, (record_id, source, expected)) != (record_id, source, expected):
+                raise ValueError(f"Conflicting integration mapping: {target}")
+            actual = sha256_file(destination)
+            if actual != expected or item.get("sha256", expected) != expected:
+                raise ValueError(f"Build input differs from the packet: {target}")
+            inputs[source] = {"path": target, "sha256": actual}
+            destinations[destination_key] = (record_id, source, expected)
+        if missing := required - inputs.keys():
+            raise ValueError(f"Missing original inputs for {record_id}: {', '.join(sorted(missing))}")
+        verified[record_id] = inputs
+    return {"mode": "composed", "composition_slots": slots, "uncovered_slots": list(manifest.get("uncovered_slots") or []),
+            "records": verified, "original_inputs_verified": True, "quality_verified": False}
+
+
 def verify_build_inputs(manifest, receipt, build_root, *, packet_root):
     """Check a build's declared source integration against its export and local files."""
+    if "composition_slots" in manifest:
+        return verify_composed_inputs(manifest, receipt, build_root, packet_root)
     if "mode_scope" in manifest or "inference" in manifest:
         return verify_trained_inputs(manifest, receipt, build_root, packet_root)
     record_id = receipt["reference_id"]
@@ -255,12 +413,15 @@ if __name__ == "__main__":
     parser.add_argument("manifest", type=Path)
     parser.add_argument("receipt", type=Path)
     parser.add_argument("build_root", type=Path)
-    parser.add_argument("--trained-only", action="store_true")
+    # The installed CLI always passes this flag. It requires a verified plan, which a
+    # composed reusable-only packet satisfies without a checkpoint-coverage claim.
+    parser.add_argument("--trained-only", dest="require_verified_plan", action="store_true",
+                        help="Require a model-backed strict or composed plan manifest")
     args = parser.parse_args()
     try:
         manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
-        if args.trained_only and "mode_scope" not in manifest:
-            raise ValueError("A strict model-backed plan is required for this receipt")
+        if args.require_verified_plan and not {"mode_scope", "composition_slots"} & manifest.keys():
+            raise ValueError("A strict model-backed or composed plan is required for this receipt")
         result = verify_build_inputs(manifest, json.loads(args.receipt.read_text(encoding="utf-8")), args.build_root,
                                      packet_root=args.manifest.parent)
     except (OSError, ValueError, KeyError, TypeError) as exc:

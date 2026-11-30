@@ -12,7 +12,7 @@ use crate::settings::{config_path, Settings};
 const SCRIPT: &str = "search_design_showcases.py";
 const BUILD_LIBRARY: &str = "build_library.py";
 const LIBRARY_FILES: &[&str] = &[
-    SCRIPT, BUILD_LIBRARY, "semantic_index.py", "visual_annotations.py", "source_material.py", "source_bundle.py", "delivery_packet.py", "prepare_catalog.py", "training_archive.py", "trained_plan.py", "runtime_setup.py", "palette_overlay.py", "prompt_archive.py", "requirements.txt",
+    SCRIPT, BUILD_LIBRARY, "compose_plan.py", "compose_rank.py", "semantic_index.py", "visual_annotations.py", "source_material.py", "source_bundle.py", "delivery_packet.py", "prepare_catalog.py", "training_archive.py", "trained_plan.py", "runtime_setup.py", "palette_overlay.py", "prompt_archive.py", "requirements.txt",
 ];
 
 

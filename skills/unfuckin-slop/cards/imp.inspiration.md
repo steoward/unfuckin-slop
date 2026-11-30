@@ -1,34 +1,23 @@
 ---
 id: imp.inspiration
-title: Inspect and reuse trained UI
+title: Find and combine original UI
 triggers: inspiration, reference, example, gallery, pixlpin, motionsites, skiper, 21st, screenshot, ui pattern, motion reference
 pulls: imp.craft-floor, imp.layout, imp.modes
 weight: 7
 ---
 
-# Trained UI library
+# Source selection
 
-## Connect the private library
+- `unfslop compose "brief" --section "library=cover grid" --section "editor=multiline writing field"` searches each requested role. Compare the `reusable` originals and `references`. Inspect records with `unfslop library --record ID`.
+- Repeat the sections with `--pick library=ID --export-dir NEW_PACKET` to export reviewed sources. `uncovered_slots` records remaining work. Each extra visual part can have its own section.
+- `unfslop setup --catalog DIRECTORY --python EXECUTABLE` connects a local catalog. Use `unfslop setup --check` to diagnose configured inputs.
+- `unfslop plan RECORD_ID_OR_URL --export-dir NEW_PACKET` verifies positive checkpoint training for precise reproduction. A composed packet records catalog retrieval and original-source evidence. A score orders candidates for inspection.
+- Search by screenshot with `unfslop library "pattern" --reference FILE`. Open the original media only within its usage terms.
 
-Run `unfslop setup --check` if either `plan` or `library` reports missing inputs. For first-time setup, run these commands with the installed binary.
-
-```sh
-unfslop setup --checkpoint "BUNDLE/checkpoints/step-N" --python "PATH_TO_PYTHON"
-unfslop setup --check
-```
-
-Use the Python executable with the runtime dependencies installed. The step directory holds `coverage.json`, `adapter_config.json`, and `adapter_model.safetensors`. Copy the matching `checkpoints/training-archive/catalog.json`, the browse catalog (`catalog/showcases_meta.json` and `catalog/components_meta.json`), and `sources/` from the authorized bundle. Use `--catalog` and `--source-root` if those inputs are stored separately, and `--model` for a matching local base model. The public LoRA preview only supplies inference weights.
-
-## Retrieve material
-
-- `unfslop plan "<brief>" --export-dir NEW_PACKET` uses the saved checkpoint and ranks its records directly. Add `--scope component` for a component brief. Whole-page plans require trained page coverage. Catalog indexes are optional for strict planning.
-- `unfslop plan "<brief>" --preview`, `unfslop library`, and `unfslop design` are for inspection. Registry links, specifications, videos, and screenshots can identify a reference. A build needs a verified implementation and matching positive training coverage.
-- `unfslop extract --checkpoint DIRECTORY --require-source --record ID --export-dir NEW_PACKET` exports an already known record without inference. Use the strict plan for any UI build.
-
-## Verify the integration
+## Verify selected files
 
 ```json
-{"records":[{"reference_id":"ID","files":[{"source":"source/Card.tsx","path":"src/Card.tsx"}]}]}
+{"records":[{"reference_id":"ID","dependencies":[],"files":[{"source":"source/Card.tsx","path":"src/Card.tsx"}]}]}
 ```
 
-Copy each required path from the packet manifest into `source` in the receipt and set `path` to the actual project-relative file. Include all selected references and any `adaptation/palette.css`. Run `unfslop verify PACKET/manifest.json RECEIPT.json PROJECT`, then test the rendered entrypoint and original interactions.
+Use the dependency list and required source, asset, and palette paths from the export manifest. Each selected record maps to its actual project files. Run `unfslop verify PACKET/manifest.json RECEIPT.json PROJECT`. The receipt verifies the declared originals. Check the running UI and authored behavior separately.

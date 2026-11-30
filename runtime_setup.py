@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 def configured_directory(variable, label):
     if not (value := os.environ.get(variable)):
-        raise ValueError(f"No {label} configured. Run unfslop setup --checkpoint STEP or set {variable}.")
+        raise ValueError(f"No {label} configured. Run unfslop setup --catalog DIRECTORY or set {variable}.")
     directory = Path(value).resolve()
     if not directory.is_dir():
         raise ValueError(f"{label.capitalize()} directory was not found: {directory}")
@@ -42,20 +42,24 @@ def catalog_counts(catalog):
 
 
 def check_model(checkpoint, report):
-    from peft import PeftConfig
     from sentence_transformers import SentenceTransformer
     from transformers import AutoConfig, AutoTokenizer
     from semantic_index import MODEL_ID, REVISION
-    from trained_plan import verified_base
+    from compose_rank import pinned_base
 
-    if not all(callable(getattr(SentenceTransformer, method, None))
-               for method in ("encode_query", "encode_document", "load_adapter")):
+    methods = ("encode_query", "encode_document") + (("load_adapter",) if checkpoint is not None else ())
+    if not all(callable(getattr(SentenceTransformer, method, None)) for method in methods):
         raise ImportError("The installed Sentence Transformers package lacks required retrieval methods")
-    base = verified_base(checkpoint, report)
+    if checkpoint is not None:
+        from peft import PeftConfig
+        from trained_plan import verified_base
+        base = verified_base(checkpoint, report)
+        PeftConfig.from_pretrained(str(checkpoint))
+    else:
+        base = pinned_base()
     options = {"revision": REVISION} if base == MODEL_ID else {"local_files_only": True}
     if AutoConfig.from_pretrained(base, **options).model_type != "embedding_gemma2":
         raise ValueError("The configured base is not EmbeddingGemma 2")
-    PeftConfig.from_pretrained(str(checkpoint))
     # Check the usable training chunks with the real tokenizer. Inference itself
     # first loads the model weights when running a strict plan.
     return AutoTokenizer.from_pretrained(base, **options)
@@ -65,11 +69,16 @@ def validate_setup():
     from semantic_index import MODEL_ID, REVISION
     from trained_plan import eligible_source, verified_checkpoint
 
-    checkpoint = configured_directory("UNFSLOP_CHECKPOINT", "training checkpoint")
     catalog = configured_directory("UNFSLOP_LIBRARY_DATA", "catalog")
     if os.environ.get("UNFSLOP_SOURCE_ROOT"):
-        configured_directory("UNFSLOP_SOURCE_ROOT", "checkpoint source")
+        configured_directory("UNFSLOP_SOURCE_ROOT", "source")
     counts = catalog_counts(catalog)
+    model_check = {"id": MODEL_ID, "revision": REVISION, "check": "tokenizer"}
+    if not os.environ.get("UNFSLOP_CHECKPOINT"):
+        check_model(None, None)
+        return {"status": "ready", "catalog": counts, "trained": {"component": 0, "page": 0},
+                "checkpoint_step": None, "model": model_check}
+    checkpoint = configured_directory("UNFSLOP_CHECKPOINT", "training checkpoint")
     try:
         rows, coverage, report, _ = verified_checkpoint(checkpoint)
     except FileNotFoundError as exc:
@@ -102,7 +111,7 @@ def validate_setup():
         "catalog": counts,
         "trained": trained,
         "checkpoint_step": report["step"],
-        "model": {"id": MODEL_ID, "revision": REVISION, "check": "tokenizer"},
+        "model": model_check,
     }
 
 

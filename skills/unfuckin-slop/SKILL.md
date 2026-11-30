@@ -1,15 +1,12 @@
 ---
 name: unfuckin-slop
-description: Use when asked to build with Unfuckin-Slop, reuse its original trained UI, or review UI with its design cards. Builds retrieve verified implementations using EmbeddingGemma 2.
+description: Find and combine original UI elements from the design catalog with EmbeddingGemma 2. Use for new sites, redesigns, or exact reuse of a known trained original.
 ---
 
 # Unfuckin-Slop
 
-## Build from the trained library
+1. For a new build or redesign, split the brief into independent UI needs. Run `unfslop compose "<brief>" --section "NAME=visual pattern" --section "NAME=visual pattern"`. Describe each interaction or layout in reusable terms. A novel library might need a cover grid, a reading panel, a multiline writing field, a sortable table, and sign-in.
+2. Review each shortlist. Open specific records with `unfslop library --record ID` when you need their source or visual evidence. Export matching originals with the same sections, `--pick NAME=ID` per approved part, and `--export-dir NEW_PRIVATE_PACKET`. Continue with the selected elements when the export lists uncovered parts. Implement the requested product-specific UI and behavior where needed and identify those parts as project-authored.
+3. Preserve the selected original files, dependencies, and attribution. Connect them to the product's data, routes, and actions. For requested changes to declared color tokens, use `--palette 'ID:--token=#3478f6'` and load the scoped overlay. Check the source receipt with `unfslop verify PACKET/manifest.json RECEIPT.json PROJECT`, then check the assembled experience in the browser.
 
-1. Before editing UI, run `unfslop plan "<brief>" --export-dir NEW_PRIVATE_PACKET`. Setup supplies the saved checkpoint and library paths. If the runtime reports missing inputs, run `unfslop setup --check` and follow the [catalog guide](cards/imp.inspiration.md) with the authorized private bundle. Add `--scope component` for an individual element or `--section NAME=QUERY` for a component in an original page slot. If needed, run the binary from the installed skill's `bin/` directory.
-2. Proceed only on exit zero with `build_allowed: true`. Read the selected originals and confirm they cover the required layout, elements, actions, and states. If the command blocks or a required part is absent, stop the UI build and report the missing material. Catalog previews, craft cards, and templates cannot satisfy this gate.
-3. Copy the exported `source/` bytes unchanged. Wire product data and actions through existing interfaces. Keep layout, assets, styles, and motion from the selected originals. For a requested color change, use `--palette 'ID:--token=#3478f6'` for a declared token. Load the exported `adaptation/palette.css` and put `data-unfslop="ID"` on the component wrapper.
-4. Map the actual imported source, assets and palette files in a receipt. Run `unfslop verify PACKET/manifest.json RECEIPT.json PROJECT`. In the browser, confirm the original entrypoint is rendered and exercise the relevant viewports and interactions. Report the model backend, reference IDs, and outcomes.
-
-For receipt format, configuration, or catalog exploration, see the [catalog guide](cards/imp.inspiration.md). For critique, accessibility, or motion review without creating UI, run `unfslop context "<task>"`.
+For exact reuse of a known checkpoint record, run `unfslop plan RECORD_ID_OR_URL --export-dir NEW_PRIVATE_PACKET`. Use `unfslop setup --check` to diagnose the runtime, and see the [catalog guide](cards/imp.inspiration.md) for setup, receipts, and retrieval provenance. If needed, run the binary from the installed skill's `bin/` directory.

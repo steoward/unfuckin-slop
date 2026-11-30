@@ -105,6 +105,14 @@ def test_cli(binary, location):
     denial = json.loads(blocked.stdout)
     assert denial["status"] == "blocked" and "checkpoint" in denial["reason"].casefold(), denial
     assert not strict_export.exists()
+    composed = subprocess.run(
+        [binary, "compose", "Recorder app", "--section", "timeline=waveform timeline", "--limit", "2"],
+        env={**env, "UNFSLOP_MODEL": str(location / "missing-model")},
+        check=True, capture_output=True, encoding="utf-8",
+    )
+    shortlist = json.loads(composed.stdout)
+    assert shortlist["status"] == "shortlist" and shortlist["inference"]["backend"] == "lexical"
+    assert not shortlist["build_allowed"] and shortlist["slots"][0]["references"][0]["id"] == "sound-atlas"
     plan = run("plan", "Field recordings with a waveform timeline",
                "--preview", "--section", "carousel=sample-swipe")
     assert plan["status"] == "ok" and plan["blueprint"]["selected"]["id"] == "sound-atlas"

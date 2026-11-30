@@ -29,6 +29,7 @@ struct Flags {
     preview: bool,
     offset: Option<usize>,
     sections: Vec<String>,
+    picks: Vec<String>,
     full: bool,
     local: bool,
     json: bool,
@@ -95,7 +96,7 @@ pub fn run(args: &[String]) -> i32 {
     }
     match command.as_str() {
         "design" => design_cmd(flags),
-        "library" | "plan" => build_library_cmd(command, flags),
+        "library" | "plan" | "compose" => build_library_cmd(command, flags),
         "context" | "pack" => context(flags),
         "search" | "find" => search(flags),
         "cards" | "list" => cards(flags),
@@ -157,6 +158,7 @@ fn parse(args: &[String]) -> Result<Flags, String> {
             "--palette" => flags.palette.push(next_value(args, &mut index, "--palette")?),
             "--preview" => flags.preview = true,
             "--section" => flags.sections.push(next_value(args, &mut index, "--section")?),
+            "--pick" => flags.picks.push(next_value(args, &mut index, "--pick")?),
             "--offset" => {
                 let value = next_value(args, &mut index, "--offset")?;
                 flags.offset = Some(parse_number(&value, "--offset")?);
@@ -261,6 +263,9 @@ fn build_library_cmd(operation: &str, flags: Flags) -> i32 {
     }
     for section in &flags.sections {
         args.extend(["--section", section]);
+    }
+    for pick in &flags.picks {
+        args.extend(["--pick", pick]);
     }
     for palette in &flags.palette {
         args.extend(["--palette", palette]);
@@ -416,7 +421,7 @@ fn install_cmd(flags: Flags) -> i32 {
                 target.to_string_lossy().replace('\\', "/")
             );
             println!("binary copied to {}/bin", target.to_string_lossy().replace('\\', "/"));
-            println!("Connect your private library with `unfslop setup --checkpoint DIRECTORY` or check an existing setup with `unfslop setup --check`.");
+            println!("Connect your library with `unfslop setup --catalog DIRECTORY` or check an existing setup with `unfslop setup --check`.");
             0
         }
         Err(error) => {
@@ -557,10 +562,12 @@ fn print_help() {
         "unfuckin-slop · model-ranked UI library for coding agents
 
 USAGE
-  unfslop setup --checkpoint DIRECTORY [--catalog DIRECTORY] [--source-root DIRECTORY]
+  unfslop setup [--catalog DIRECTORY] [--checkpoint DIRECTORY] [--source-root DIRECTORY]
                 [--python EXECUTABLE] [--model DIRECTORY] [--media-root DIRECTORY] [--index-root DIRECTORY]
   unfslop setup --check
-  unfslop plan \"<brief>\" --export-dir NEW_DIRECTORY [--checkpoint DIRECTORY] [--scope page|component]
+  unfslop compose \"<brief>\" --section NAME=QUERY [--section NAME=QUERY]...
+                  [--pick NAME=ID]... [--export-dir NEW_DIRECTORY] [--limit N]
+  unfslop plan RECORD_ID_OR_URL --export-dir NEW_DIRECTORY [--checkpoint DIRECTORY] [--scope page|component]
                [--section NAME=QUERY]... [--palette RECORD:--TOKEN=COLOR]...
   unfslop plan \"<brief>\" --preview
   unfslop verify PACKET/manifest.json RECEIPT.json PROJECT
@@ -578,7 +585,8 @@ USAGE
   unfslop install [--dir PATH | --user] [--agent claude|antigravity|codex|cursor|opencode] [--force]
   unfslop doctor | stats | version | help
 
-PLAN uses a verified EmbeddingGemma 2 checkpoint (or UNFSLOP_CHECKPOINT) and exports trained originals. Missing evidence blocks the build.
+COMPOSE finds independent originals and references for the requested sections.
+PLAN verifies a specific original from a complete EmbeddingGemma 2 training checkpoint.
 PREVIEW and LIBRARY explore the catalog. Use --record or --full to inspect a record.
 CONTEXT ranks craft cards within a budget (default {} tok, {} cards).",
         pack::DEFAULT_BUDGET, pack::DEFAULT_LIMIT

@@ -100,32 +100,35 @@ impl Settings {
                 return Err(format!("Specify --{flag} once"));
             }
         }
-        let checkpoint = settings
-            .path("checkpoint")
-            .ok_or("Pass --checkpoint STEP or use --check")?;
-        let bundle = Path::new(checkpoint)
-            .parent()
-            .and_then(Path::parent)
-            .ok_or("Specify a training step directory inside the bundle's checkpoints directory")?
-            .to_path_buf();
-        settings
-            .paths
-            .entry("catalog".to_owned())
-            .or_insert_with(|| bundle.join("catalog").to_string_lossy().as_ref().into());
-        if !settings.paths.contains_key("source-root") {
-            let beside_checkpoint = bundle.join("sources");
-            let catalog_sources =
-                Path::new(settings.path("catalog").expect("catalog default inserted"))
-                    .join("sources");
-            let sources = if beside_checkpoint.is_dir() || !catalog_sources.is_dir() {
-                beside_checkpoint
-            } else {
-                catalog_sources
-            };
-            settings.paths.insert(
-                "source-root".to_owned(),
-                sources.to_string_lossy().as_ref().into(),
-            );
+        if let Some(checkpoint) = settings.path("checkpoint") {
+            let bundle = Path::new(checkpoint)
+                .parent()
+                .and_then(Path::parent)
+                .ok_or(
+                    "Specify a training step directory inside the bundle's checkpoints directory",
+                )?
+                .to_path_buf();
+            settings
+                .paths
+                .entry("catalog".to_owned())
+                .or_insert_with(|| bundle.join("catalog").to_string_lossy().as_ref().into());
+            if !settings.paths.contains_key("source-root") {
+                let beside_checkpoint = bundle.join("sources");
+                let catalog_sources =
+                    Path::new(settings.path("catalog").expect("catalog default inserted"))
+                        .join("sources");
+                let sources = if beside_checkpoint.is_dir() || !catalog_sources.is_dir() {
+                    beside_checkpoint
+                } else {
+                    catalog_sources
+                };
+                settings.paths.insert(
+                    "source-root".to_owned(),
+                    sources.to_string_lossy().as_ref().into(),
+                );
+            }
+        } else if settings.path("catalog").is_none() {
+            return Err("Pass --catalog DIRECTORY or --checkpoint STEP, or use --check".into());
         }
         if !settings.paths.contains_key("python") {
             if let Some(python) = environment("UNFSLOP_PYTHON")
@@ -158,7 +161,11 @@ impl Settings {
             .unwrap_or_else(|| if cfg!(windows) { "python" } else { "python3" }.into());
         let mut command = Command::new(python);
         for &(key, variable) in PATHS {
-            if key == "python" || (key == "source-root" && !checkpoint_sources) {
+            if key == "python"
+                || (key == "source-root"
+                    && !checkpoint_sources
+                    && self.path("checkpoint").is_some())
+            {
                 continue;
             }
             if let Some(value) = self.value(key, variable) {

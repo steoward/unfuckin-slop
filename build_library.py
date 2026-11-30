@@ -342,7 +342,7 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("library", "plan"))
+    parser.add_argument("operation", choices=("library", "plan", "compose"))
     parser.add_argument("--pool", choices=search.REFERENCE_SOURCES)
     parser.add_argument("--source", choices=search.SOURCE_MATERIAL)
     parser.add_argument("--category")
@@ -351,6 +351,7 @@ def main():
     parser.add_argument("--offset", type=int, default=0)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--section", action="append", type=section_spec)
+    parser.add_argument("--pick", action="append", default=[])
     parser.add_argument("--full", action="store_true")
     parser.add_argument("--local", action="store_true")
     parser.add_argument("--export-dir", type=Path, help="Export selected full material to a new private directory")
@@ -373,6 +374,7 @@ def main():
                 parser.error("catalog search options require plan --preview or library")
             from trained_plan import run
             args.mode_scope = args.mode_scope or "page"
+            args.require_exact = True
             result = run(args, query)
             print(json.dumps(result, ensure_ascii=False, allow_nan=False))
             return 0 if result["status"] == "ok" and result["build_allowed"] else 2
@@ -380,16 +382,21 @@ def main():
         parser.error("--preview is for plan")
     if args.preview and args.export_dir:
         parser.error("plan --preview is for inspection; run a trained plan to create a build packet")
-    if any((args.checkpoint, args.mode_scope, args.palette)):
-        parser.error("--checkpoint, --scope and --palette are for trained plans")
+    if args.pick and args.operation != "compose":
+        parser.error("--pick is for compose")
+    if any((args.checkpoint, args.mode_scope)) or (args.palette and args.operation != "compose"):
+        parser.error("--checkpoint and --scope are for trained plans; --palette also works with compose")
     if args.no_export and (args.export_dir or not args.preview):
         parser.error("--no-export is for a preview and conflicts with --export-dir")
     if args.export_dir and args.operation == "library":
         args.full = True
     if args.limit is None:
-        args.limit = 3 if args.operation == "plan" else 20
-    if args.offset < 0 or not 1 <= args.limit <= (10 if args.operation == "plan" else 100):
-        parser.error("offset must be nonnegative and limit must be 1–10 for plan or 1–100 for library")
+        args.limit = 20 if args.operation == "library" else 3
+    if args.offset < 0 or not 1 <= args.limit <= (100 if args.operation == "library" else 10):
+        parser.error("offset must be nonnegative and limit must be 1–10 for plan and compose or 1–100 for library")
+    if args.operation == "compose" and (not query or not args.section
+            or any((args.pool, args.source, args.category, args.record, args.offset, args.reference, args.full, args.local))):
+        parser.error("compose needs a brief and one or more --section NAME=QUERY arguments")
     if args.source and args.pool and args.source not in search.REFERENCE_SOURCES[args.pool]:
         parser.error("source must belong to the requested pool")
 
@@ -405,6 +412,15 @@ def main():
                 parser.error(f"cannot load the {pool} catalog ({exc}). Run unfslop setup --check "
                              "or connect it with unfslop setup --checkpoint STEP --catalog DIRECTORY")
             catalogs[pool] = rows
+
+    if args.operation == "compose":
+        from compose_plan import run
+        try:
+            result = run(args, query, catalogs)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            parser.error(str(exc))
+        print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+        return
 
     if args.operation == "plan":
         if not query or any((args.pool, args.source, args.category, args.record, args.offset, args.reference)):

@@ -45,6 +45,16 @@ class RuntimeSetupTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "catalog is empty"):
             catalog_counts(self.root)
 
+    def test_catalog_only_setup_has_no_positive_checkpoint_coverage(self):
+        from os import environ
+        environ.pop("UNFSLOP_CHECKPOINT")
+        with patch("runtime_setup.check_model") as model:
+            result = validate_setup()
+        model.assert_called_once_with(None, None)
+        self.assertEqual(result["status"], "ready")
+        self.assertIsNone(result["checkpoint_step"])
+        self.assertEqual(result["trained"], {"component": 0, "page": 0})
+
     def test_valid_component_does_not_imply_whole_page_coverage(self):
         badge = {"id": "badge", "source_bundle": {"files": ["badge.tsx"]}}
         page = {"id": "page", "source_bundle": {"composition": {"entrypoint": "page.tsx"}}}

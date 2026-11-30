@@ -1,5 +1,9 @@
 # Development handoff
 
+## Composed builds
+
+`unfslop compose` searches catalog roles independently across publishers. The novel-app smoke test used the pinned base model, verified five exported elements from two publishers, and reported the uncovered sign-in role. Ordinary builds can reuse these files and write the remaining product-specific UI. Use `plan` for an explicitly identified trained original.
+
 ## Strict build gate
 
 `unfslop setup` connects the per-user runtime, private checkpoint, browse catalog and source roots. `unfslop setup --check` reports verified page and component coverage separately from browse counts. The strict gate runs the selected checkpoint at plan time.

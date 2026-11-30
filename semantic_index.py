@@ -156,7 +156,7 @@ def index_path(pool):
 
 
 @cache
-def open_index(pool):
+def open_index(pool, *, adapter=True, allow_appended=False):
     path = index_path(pool)
     if not path.is_file():
         return None
@@ -165,8 +165,10 @@ def open_index(pool):
         if version not in (1, INDEX_VERSION):
             raise ValueError(f"{path.name} has an unsupported index version; rebuild it")
         rows = canonical_rows(pool)
+        if allow_appended and len(value["text"]) < len(rows):
+            rows = rows[:len(value["text"])]
         corpus = row_digest(rows) if version == 1 else index_digest(rows)
-        if value["model"].item() != model_key() or value["corpus"].item() != corpus:
+        if value["model"].item() != model_key(adapter=adapter) or value["corpus"].item() != corpus:
             raise ValueError(f"{path.name} does not match the configured checkpoint or catalog; rebuild it")
         fields = Index._fields[:5] if version == 1 else Index._fields
         return Index(*(value[name] for name in fields))

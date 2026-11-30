@@ -214,6 +214,10 @@ def apply_palettes(entries, overrides):
 
 def build(args, brief, checkpoint, scope):
     rows, coverage, report, training = verified_checkpoint(checkpoint)
+    if getattr(args, "require_exact", False) and not any(
+        brief in (row["id"], row.get("source_url")) for row in rows
+    ):
+        raise ValueError("Plan requires an exact checkpoint record ID or source URL. Use unfslop compose for a new brief.")
     requests = getattr(args, "section", None) or []
     if scope == "component" and requests:
         raise ValueError("Supplementary sections require a page with explicitly declared extension slots")

@@ -1,65 +1,44 @@
 # Unfuckin-Slop
 
-Build with original UI selected by EmbeddingGemma 2. A build requires the trained checkpoint, its catalog snapshot, and the matching local source files.
+Use EmbeddingGemma 2 to find UI elements for different parts of a build. Compose an app from verified sources, or reproduce a specific original recorded in a training checkpoint.
 
 ## Install and connect your library
 
-Install Rust, Python 3.12 or 3.13, and a PyTorch build for your device. Run the following from this checkout.
+Install Rust, Python 3.12 or 3.13, and a PyTorch build for your device.
 
 ```sh
 python -m pip install -r requirements.txt
 cargo run --locked --release --bin unfslop -- install --agent codex --user
-```
-
-For an existing install, rerun the install command with `--force`. If `unfslop` is outside `PATH`, run `~/.agents/skills/unfuckin-slop/bin/unfslop` directly. On Windows use `& "$env:USERPROFILE\.agents\skills\unfuckin-slop\bin\unfslop.exe"` in PowerShell.
-
-Copy the private bundle from a machine or owner you are authorized to access. Keep the layout below.
-
-```text
-BUNDLE/
-  catalog/{showcases_meta.json,components_meta.json}
-  checkpoints/training-archive/catalog.json
-  checkpoints/step-N/{coverage.json,adapter_config.json,adapter_model.safetensors}
-  sources/
-```
-
-The archive must come from the same training run as the selected checkpoint. Keep the original source files at their archived relative paths. If records reference archived prompts, also copy `catalog/prompts/` or set `UNFSLOP_PROMPT_ROOT`. The [public LoRA preview](https://github.com/steoward/unfuckin-slop/releases/tag/embeddinggemma2-preview.1) contains inference weights only. Keep the full checkpoint, archive, catalog, and sources private.
-
-Run setup once for this OS user. Supply the path to the Python executable that has the dependencies installed.
-
-```sh
-unfslop setup --checkpoint "BUNDLE/checkpoints/step-N" --python "PATH_TO_PYTHON"
+unfslop setup --catalog DIRECTORY --python EXECUTABLE
 unfslop setup --check
-unfslop library --limit 12
 ```
 
-Setup saves defaults in `~/.unfuckin-slop/config.json` for agents under the same OS user in other directories. If the data lives separately, pass `--catalog DIRECTORY` and `--source-root DIRECTORY` for the checkpoint sources. Browsing defaults to `<catalog>/sources`. Use `--model DIRECTORY` for the matching local EmbeddingGemma 2 base. Checkpoints trained against the pinned Google model ID can load that base directly. Older checkpoints trained from a local path may require their original base directory. `--media-root` and `--index-root` connect optional browse data. `UNFSLOP_CONFIG` selects a different config file. Runtime environment variables override its defaults.
+Use `--force` to reinstall. If the binary is outside `PATH`, run it from the installed skill’s `bin/` directory. In Windows PowerShell the command starts with `& "$env:USERPROFILE\.agents\skills\unfuckin-slop\bin\unfslop.exe"`.
 
-`setup --check` reports browse catalog counts and verified training coverage by scope. A strict `plan` also loads the model weights and runs inference.
+The private catalog contains `showcases_meta.json` and `components_meta.json`. Keep its `sources/` and `prompts/` where the records expect them. Setup saves local defaults for the same OS user. `--model` chooses a pinned local model copy, `--media-root` and `--index-root` connect optional media and indexes. `UNFSLOP_CONFIG` selects another private configuration.
 
-## Build
+## Build from multiple sources
 
 ```sh
-unfslop plan "Image FAQ accordion" --scope component --export-dir NEW_PACKET
+unfslop compose "Reading app" --section "library=cover grid" --section "editor=multiline writing field"
+unfslop compose "Reading app" --section "library=cover grid" --section "editor=multiline writing field" --pick library=ID --export-dir NEW_PACKET
 unfslop verify NEW_PACKET/manifest.json receipt.json PROJECT
 ```
 
-Use a brief that matches your bundle. The default scope is a whole page and requires a trained entrypoint and trained source for each declared region. A bundle with component coverage can support `--scope component`. Use `--section NAME=QUERY` for a trained component in an existing extension slot.
+Review each role's verified originals and reference suggestions. Pick an original by ID after inspecting it. A partial export still contains the selected files and lists `uncovered_slots`. Integrate the originals and author the requested project-specific UI and behavior wherever source reuse does not fit.
 
-Open the exported manifest. Proceed only when the command succeeds, `build_allowed` is true, and the selected UI covers the brief. Copy the original files and connect them through their existing interfaces. Requested colors can use `--palette 'ID:--token=#3478f6'` for supported CSS tokens. Keep any overlay separate from the originals.
+The [catalog guide](skills/unfuckin-slop/cards/imp.inspiration.md) shows the receipt format. The verifier checks the selected source bytes, assets and declared dependencies. Test the assembled interface and product behavior independently. For a declared color token, `--palette 'ID:--token=#3478f6'` exports a separate overlay.
 
-A receipt maps each manifest file to its location in your project. For example:
+## Reproduce a specific trained original
 
-```json
-{"records":[{"reference_id":"ID","files":[{"source":"source/Card.tsx","path":"src/Card.tsx"}]}]}
+Configure `unfslop setup --checkpoint STEP` along with your catalog and runtime. A private bundle arranged as `catalog/`, `sources/`, and `checkpoints/` lets setup infer the first two paths. The step directory contains `coverage.json`, `adapter_config.json`, and `adapter_model.safetensors`. Its parent holds the matching `training-archive/catalog.json`. Keep all original files at their archived relative paths. A separate `--source-root` can point to checkpoint sources. Older checkpoints trained from a local model path may require that same model directory.
+
+```sh
+unfslop plan RECORD_ID_OR_URL --export-dir NEW_PACKET
 ```
 
-Include every required source, asset, and palette file. Verify their bytes, then render and test the original UI in a browser.
+Use `--scope component` for a known component. The [public LoRA preview](https://github.com/steoward/unfuckin-slop/releases/tag/embeddinggemma2-preview.1) contains inference weights. Use a full training bundle for the exact plan.
 
-`unfslop plan "brief" --preview` explores the catalog. A blocked build needs the missing trained material before visual implementation can start.
-
-## Maintain the library
-
-To prepare your own bundle, import authorized sources with [`prepare_catalog.py`](prepare_catalog.py) using `--prompts`, `--output`, `--source-manifest`, and `--source-root`. Use a training catalog with at least two records and an original source bundle for each. Set `UNFSLOP_LIBRARY_DATA` and `UNFSLOP_SOURCE_ROOT` to your training catalog and originals, then run `python train_gemma2.py --train-source --output BUNDLE/checkpoints`. Both commands have `--help`. See the [catalog guide](skills/unfuckin-slop/cards/imp.inspiration.md) and [handoff](HANDOFF.md) for coverage and tests.
+To prepare a private catalog, run [`prepare_catalog.py`](prepare_catalog.py) with authorized prompts and a source manifest. To train checkpoint records, run `train_gemma2.py --train-source --output CHECKPOINTS` with the corresponding catalog and originals. Both scripts have `--help`.
 
 [License](LICENSE) · [Credits](NOTICE.md)
