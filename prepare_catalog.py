@@ -69,6 +69,7 @@ def file_digest(path):
 
 
 def attach_media(path, media_root, rows):
+    media_root = media_root.resolve()
     for line in path.read_text(encoding="utf-8-sig").splitlines():
         if not line.strip():
             continue

@@ -106,7 +106,7 @@ class VisualRankingTests(unittest.TestCase):
                     hits = search.rank_catalog("specific layout", 2, rows, lambda: (lambda _: [vector], index),
                                                allow_broad=True, visual_only=True)
                     self.assertEqual([hit["id"] for hit in hits], ["best", "other"])
-                    self.assertEqual(Path(hits[0]["visual_evidence"]["path"]), root / "second.png")
+                    self.assertTrue(Path(hits[0]["visual_evidence"]["path"]).samefile(root / "second.png"))
                     self.assertEqual(hits[0]["relevance_score"], .9)
 
 
