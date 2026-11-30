@@ -8,20 +8,15 @@ import subprocess
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from visual_annotations import validate_annotation
+from visual_annotations import validate_annotation, validate_visual_review
 from source_bundle import attach_source_bundles
+from prompt_archive import prompt_entries, save_prompt_files
 
 BUNDLES = {
     "motionsites-free-prompts.txt": ("motionsites.ai", "showcases"),
     "skiper-ui-free-prompts.txt": ("skiper-ui.com", "components"),
     "21st-dev-free-prompts.txt": ("21st.dev", "components"),
 }
-ENTRY = re.compile(
-    r"^={50,}\n\[\d+\] (?P<title>[^\n]+)\n"
-    r"(?P<header>(?:(?!^-{50,}$)[^\n]*\n)+)^-{50,}\n",
-    re.MULTILINE,
-)
-TRAILER = re.compile(r"\n(?:#{50,}\n# |={50,}\nEND OF COLLECTION)")
 VIDEO = re.compile(r"https?://[^\s\"'<>\)\x60]+?\.mp4", re.IGNORECASE)
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".mkv"}
@@ -33,25 +28,17 @@ def header_value(header, name):
     return match.group(1).strip() if match else ""
 
 
-def bundle_rows(path, source, pool, archived):
-    data = path.read_text(encoding="utf-8-sig")
-    entries = list(ENTRY.finditer(data))
-    count = re.search(r"^Total free [^:]+:\s*([\d,]+)", data, re.MULTILINE)
-    if not entries or (count and len(entries) != int(count[1].replace(",", ""))):
-        raise ValueError(f"Unexpected entry count in {path}: {len(entries)}")
-    for index, match in enumerate(entries):
-        header = match["header"]
-        end = entries[index + 1].start() if index + 1 < len(entries) else len(data)
-        body = TRAILER.split(data[match.end():end], maxsplit=1)[0].strip()
+def bundle_rows(path, source, pool, archived, *, archive_prompts=False):
+    for title, header, body, origin in prompt_entries(path, with_provenance=archive_prompts):
         url = header_value(header, "Source")
         if urlparse(url).hostname not in {source, f"www.{source}"} or not body:
-            raise ValueError(f"Missing payload or invalid source in {path}: {match['title']}")
+            raise ValueError(f"Missing payload or invalid source in {path}: {title}")
         row = dict(archived.get(url, {}))
         if not row:
             slug = parse_qs(urlparse(url).query).get("prompt", [urlparse(url).path.rsplit("/", 1)[-1]])[0]
             prefix = {"21st.dev": "21st-", "skiper-ui.com": "skiper-"}.get(source, "")
             row["id"] = f"{prefix}{slug}"
-        title = match["title"].strip()
+        title = title.strip()
         category = header_value(header, "Category") or header_value(header, "Collection")
         about = header_value(header, "About") or body.split("\n", 1)[0].strip("> ")
         install = header_value(header, "Install")
@@ -69,6 +56,10 @@ def bundle_rows(path, source, pool, archived):
             if value := header_value(header, label):
                 row[field] = value
         row["tags"] = [tag.strip() for tag in header_value(header, "Tags").split(",") if tag.strip()]
+        if origin is not None:
+            row["prompt_archive"] = origin
+        else:
+            row.pop("prompt_archive", None)
         yield row
 
 
@@ -105,21 +96,35 @@ def attach_media(path, media_root, rows):
             })
         _, row = rows[item["id"]]
         checksum = file_digest(local)
+        if item.get("sha256", checksum) != checksum:
+            raise ValueError(f"Media checksum mismatch for {item['id']}: {relative}")
+        if "source_asset_url" in item and (kind != "video" or not row.get("video_url")
+                                           or item["source_asset_url"] != row["video_url"]):
+            raise ValueError(f"Media source URL differs from catalog video for {item['id']}")
         assets = row.setdefault("media", [])
         asset = next((entry for entry in assets if entry["sha256"] == checksum), None)
         if asset is None:
             asset = {"kind": kind, "path": relative.as_posix(), "sha256": checksum, "rights": item["rights"]}
             assets.append(asset)
-        if "annotation" in item:
-            report = item["annotation"]
-            if not isinstance(report, dict):
-                raise ValueError(f"Annotation for {item['id']} must be a JSON object")
+        if "source_asset_url" in item:
+            asset["source_asset_url"] = item["source_asset_url"]
+        if "drive_id" in item:
+            if not isinstance(item["drive_id"], str) or not re.fullmatch(r"[A-Za-z0-9_-]+", item["drive_id"]):
+                raise ValueError(f"Invalid Drive file ID for {item['id']}")
+            asset["drive_id"] = item["drive_id"]
+        reports = [(field, read) for field, read in
+                   (("annotation", validate_annotation), ("visual_review", validate_visual_review)) if field in item]
+        if reports:
             duration = 0.0
             if kind == "video":
                 probe = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries",
                                                  "format=duration", "-of", "json", str(local)])
                 duration = float(json.loads(probe)["format"]["duration"])
-            asset["annotation"] = validate_annotation(report, checksum, row["id"], duration)
+            for field, read in reports:
+                report = item[field]
+                if not isinstance(report, dict):
+                    raise ValueError(f"{field} for {item['id']} must be a JSON object")
+                asset[field] = read(report, checksum, row["id"], duration)
 
 
 def main():
@@ -127,6 +132,7 @@ def main():
     parser.add_argument("--prompts", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--archive", type=Path, help="Existing private catalog metadata and stable IDs")
+    parser.add_argument("--archive-prompts", action="store_true", help="Keep exact original prompt bytes with the catalog")
     parser.add_argument("--media-manifest", type=Path, help="JSON Lines of authorized local assets")
     parser.add_argument("--media-root", type=Path)
     parser.add_argument("--source-manifest", type=Path, help="JSON Lines of authorized original source bundles")
@@ -143,8 +149,9 @@ def main():
             for row in json.loads(path.read_text(encoding="utf-8")):
                 archived[row["source_url"]] = row
     rows = {}
+    prompts = save_prompt_files(args.prompts, args.output / "prompts", BUNDLES) if args.archive_prompts else args.prompts
     for name, (source, pool) in BUNDLES.items():
-        for row in bundle_rows(args.prompts / name, source, pool, archived):
+        for row in bundle_rows(prompts / name, source, pool, archived, archive_prompts=args.archive_prompts):
             if row["id"] in rows and source == "21st.dev":
                 row["id"] += "-" + hashlib.sha256(row["source_url"].encode()).hexdigest()[:10]
             if row["id"] in rows:
@@ -169,6 +176,7 @@ def main():
         "assets": dict(Counter(asset["kind"] for _, row in rows.values() for asset in row.get("media", []))),
         "annotated_assets": sum("annotation" in asset for _, row in rows.values() for asset in row.get("media", [])),
         "source_bundles": sum(bool(row.get("source_bundle")) for _, row in rows.values()),
+        "original_prompt_entries": sum(bool(row.get("prompt_archive")) for _, row in rows.values()),
     }
     (args.output / "coverage.json").write_text(json.dumps(coverage, indent=2), encoding="utf-8")
     print(json.dumps(coverage, indent=2))

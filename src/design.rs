@@ -12,7 +12,7 @@ use crate::{cards::Library, index};
 const SCRIPT: &str = "search_design_showcases.py";
 const BUILD_LIBRARY: &str = "build_library.py";
 const LIBRARY_FILES: &[&str] = &[
-    SCRIPT, BUILD_LIBRARY, "semantic_index.py", "visual_annotations.py", "source_material.py", "source_bundle.py", "delivery_packet.py", "prepare_catalog.py", "requirements.txt",
+    SCRIPT, BUILD_LIBRARY, "semantic_index.py", "visual_annotations.py", "source_material.py", "source_bundle.py", "delivery_packet.py", "prepare_catalog.py", "training_archive.py", "palette_overlay.py", "prompt_archive.py", "requirements.txt",
 ];
 
 
@@ -93,6 +93,10 @@ pub fn record(id: &str, pool: &str) -> Result<Value, String> {
 
 pub fn build_library(args: &[&str]) -> Result<Value, String> {
     retrieve(BUILD_LIBRARY, args)
+}
+
+pub fn extract(args: &[&str]) -> Result<Value, String> {
+    retrieve("training_archive.py", args)
 }
 
 pub fn brief(lib: &Library, query: &str, pool: &str, source: Option<&str>) -> Value {

@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_bundle import attach_source_bundles, open_source_bundle, safe_relative
 from source_material import material_contract
 import search_design_showcases as search
+import semantic_index as semantic
 
 
 class SourceBundleTests(unittest.TestCase):
@@ -56,14 +57,19 @@ class SourceBundleTests(unittest.TestCase):
 
 
 class VisualRankingTests(unittest.TestCase):
+    def test_specific_arabic_query_uses_ranker(self):
+        rows = [{"id": "coffee", "title": "قهوة"}, {"id": "shoes", "title": "أحذية"}]
+        hits = search.rank_catalog("أحذية", 1, rows, lambda: (None, None))
+        self.assertEqual([hit["id"] for hit in hits], ["shoes"])
+
     def test_ranks_pixels_not_lexical_similarity(self):
         rows = [dict(id="text", title="exact match exact", description="exact match", media=[]),
                 dict(id="weak", title="exact match", description="exact match", media=[{"kind": "image"}]),
                 dict(id="best", title="different title", description="different", media=[{"kind": "image"}])]
         class FakeIndex:
             text = np.ones((3, 2))
-            def rank(self, indices, vector):
-                return np.array([1., .99, -.2]), {1: (.1, 0, 0.), 2: (.9, 0, 0.)}
+            def rank(self, indices, vector, *, asset_available=None):
+                return np.array([1., .99, -.2]), {1: (.90001, 0, 0.), 2: (.90002, 0, 0.)}
         def encoder(queries):
             return [np.ones(2)]
         with patch.object(search, "pack_visual", side_effect=lambda asset, time, score: {"similarity": score}):
@@ -72,6 +78,36 @@ class VisualRankingTests(unittest.TestCase):
         self.assertEqual([hit["id"] for hit in hits], ["best", "weak"])
         self.assertEqual(search.rank_catalog("exact match", 3, rows, lambda: (None, None),
                                             allow_broad=True, visual_only=True), [])
+
+    def test_visual_rank_uses_next_available_asset_for_the_same_reference(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("second.png", "other.png"):
+                (root / name).touch()
+            rows = [
+                {"id": "best", "title": "Best match", "media": [
+                    {"kind": "image", "path": "missing.png"}, {"kind": "image", "path": "second.png"},
+                ]},
+                {"id": "other", "title": "Other match", "media": [{"kind": "image", "path": "other.png"}]},
+            ]
+            index = semantic.Index(np.zeros((2, 2)), np.array([[1., 0.], [.9, 0.], [.8, 0.]]),
+                                   np.array([0, 0, 1]), np.array([0, 1, 0]), np.zeros(3))
+            vector = np.array([1., 0.])
+
+            def lookup(asset):
+                if deny_access and asset["path"] == "missing.png":
+                    raise PermissionError(asset["path"])
+                return semantic.media_path(asset)
+
+            for deny_access in (False, True):
+                with (self.subTest(deny_access=deny_access),
+                      patch.object(semantic, "MEDIA_DIR", root),
+                      patch.object(search, "media_path", side_effect=lookup)):
+                    hits = search.rank_catalog("specific layout", 2, rows, lambda: (lambda _: [vector], index),
+                                               allow_broad=True, visual_only=True)
+                    self.assertEqual([hit["id"] for hit in hits], ["best", "other"])
+                    self.assertEqual(Path(hits[0]["visual_evidence"]["path"]), root / "second.png")
+                    self.assertEqual(hits[0]["relevance_score"], .9)
 
 
 if __name__ == "__main__":

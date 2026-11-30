@@ -10,6 +10,8 @@ import tempfile
 import unittest
 
 from eval.verify_design_packet import PNG, record
+from prepare_catalog import attach_media
+from semantic_index import index_digest
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -53,6 +55,7 @@ class ReferenceContractTests(unittest.TestCase):
         self.assertEqual(contract["status"], "comparison_required")
         self.assertTrue(contract["comparison_required"])
         self.assertEqual(contract["missing_evidence"], [])
+        self.assertEqual(plan["execution_readiness"]["page_source"], "reference_only")
         hero = next(section for section in plan["sections"] if section["name"] == "hero")
         self.assertTrue(hero["uses_blueprint"])
         self.assertEqual(hero["selected"]["id"], contract["reference_id"])
@@ -76,6 +79,34 @@ class ReferenceContractTests(unittest.TestCase):
         self.assertEqual(contract["visual_evidence_status"], "verified")
         self.assertEqual(contract["status"], "missing_evidence")
         self.assertEqual(contract["missing_evidence"], ["original_source_url", "full_payload"])
+
+    def test_drive_provenance_and_review_travel_with_verified_media(self):
+        catalog = self.root / "showcases_meta.json"
+        rows = json.loads(catalog.read_bytes())
+        digest = index_digest(rows)
+        test_id = "test_Drive-file_01"
+        manifest = self.root / "media.jsonl"
+        manifest.write_text(json.dumps({"id": "sound-atlas", "path": self.preview.name,
+                                        "rights": "Test fixture", "sha256": self.checksum, "drive_id": test_id,
+                                        "visual_review": {"catalog_id": "sound-atlas", "asset_sha256": self.checksum,
+                                                          "provider": "test", "model_display_name": "review fixture",
+                                                          "inspection_method": "Sampled still",
+                                                          "annotation": {"summary": "A still", "composition": ["Frame"],
+                                                                         "palette": ["Black"], "observed_motion": "Still",
+                                                                         "moments": [{"seconds": 0, "observation": "Frame"}]}}}),
+                            encoding="utf-8")
+        attach_media(manifest, self.root, {"sound-atlas": ("showcases", rows[0])})
+        self.assertEqual(index_digest(rows), digest)
+        catalog.write_text(json.dumps(rows), encoding="utf-8")
+        export = self.root / "export"
+        selected = self.run_library("library", "--record", "sound-atlas", "--export-dir", str(export))["items"][0]
+        self.assertEqual(selected["visual_evidence"]["drive_url"], f"https://drive.google.com/file/d/{test_id}/view")
+        self.assertEqual(selected["visual_evidence"]["annotation"]["inspection_method"], "Sampled still")
+        files = json.loads((export / "manifest.json").read_bytes())["records"][0]["files"]
+        copied = next(file for file in files if file["role"] == "reference_only")
+        self.assertEqual(copied["drive_id"], test_id)
+        self.assertEqual(copied["visual_review"]["moments"][0]["seconds"], 0)
+        self.assertEqual((export / "sound-atlas" / copied["path"]).read_bytes(), PNG)
 
 
 if __name__ == "__main__":

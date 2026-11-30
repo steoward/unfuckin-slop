@@ -6,7 +6,10 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from delivery_packet import export_packet
+from build_library import entry
+from delivery_packet import export_packet, verify_build_inputs
+from source_bundle import attach_source_bundles
+from unittest.mock import patch
 
 
 class DeliveryTests(unittest.TestCase):
@@ -30,6 +33,92 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 export_packet(packet, root.with_name("unsafe"))
             self.assertFalse(root.with_name("unsafe").exists())
+
+    def test_page_bundle_delivers_states_and_verifies_integrated_inputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "original"
+            source.mkdir()
+            (source / "index.html").write_text("<main>Original</main>", encoding="utf-8")
+            (source / "site.css").write_text("main { color: black; }", encoding="utf-8")
+            (source / "visual.png").write_bytes(b"reference snapshot")
+            (source / "unused.test.ts").write_text("// Optional development fixture", encoding="utf-8")
+            row = {"id": "page", "title": "Page", "source_site": "motionsites.ai",
+                   "source_url": "https://example.org/page"}
+            spec = {"id": row["id"], "source_url": row["source_url"],
+                    "upstream_url": "https://publisher.example.org/page",
+                    "revision": "v1", "license": "MIT", "rights": "test fixture",
+                    "dependencies": ["react"],
+                    "files": [{"path": "index.html", "target": "index.html"},
+                              {"path": "visual.png", "target": "reference.png", "kind": "asset"},
+                              {"path": "site.css", "target": "site.css"},
+                              {"path": "unused.test.ts", "target": "unused.test.ts", "build_input": False}],
+                    "composition": {"entrypoint": "index.html",
+                                    "regions": [{"id": "main", "selector": "main", "files": ["index.html"]}],
+                                    "viewports": [{"id": "desktop", "width": 1440, "height": 900}],
+                                    "states": [{"id": "initial", "viewport": "desktop", "regions": ["main"],
+                                                "action": "Load the page", "expected": "Main content appears",
+                                                "evidence": "reference.png"}]}}
+            manifest = root / "source.jsonl"
+            manifest.write_text(json.dumps(spec), encoding="utf-8")
+            attach_source_bundles(manifest, source, {"page": ("showcases", row)})
+            spec["composition"]["states"][0]["regions"] = ["absent"]
+            manifest.write_text(json.dumps(spec), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "known viewport and regions"):
+                attach_source_bundles(manifest, source, {"page": ("showcases", row)})
+            with patch.dict("os.environ", {"UNFSLOP_SOURCE_ROOT": str(source)}):
+                selected = entry(row, "designs", full=True)
+            self.assertEqual(selected["reference_contract"]["missing_evidence"], [])
+            self.assertEqual(selected["reference_contract"]["urls"]["upstream_source"], spec["upstream_url"])
+            self.assertEqual(selected["inspection"]["page_states"][0]["asset"]["path"], "reference.png")
+            packet = root / "packet"
+            export = export_packet({"blueprint": {"selected": selected},
+                                    "sections": [{"name": "footer", "selected": None}]}, packet)
+            manifest = json.loads(Path(export["manifest"]).read_text(encoding="utf-8"))
+            record = manifest["records"][0]
+            files = {item["path"]: item for item in record["files"]}
+            self.assertEqual(files["source/reference.png"]["role"], "page_comparison")
+            self.assertIs(files["source/unused.test.ts"]["build_input"], False)
+            self.assertEqual(record["composition"]["entrypoint"], "index.html")
+            self.assertEqual(record["dependencies"], ["react"])
+            build = root / "project"
+            build.mkdir()
+            (build / "public.html").write_bytes((source / "index.html").read_bytes())
+            receipt = {"reference_id": "page", "files": [
+                {"source": "index.html", "path": "public.html", "sha256": files["source/index.html"]["sha256"]}]}
+            with self.assertRaisesRegex(ValueError, "Missing composition inputs: site.css"):
+                verify_build_inputs(manifest, receipt, build, packet_root=packet)
+            (build / "site.css").write_bytes((source / "site.css").read_bytes())
+            receipt["files"].append({"source": "site.css", "path": "site.css",
+                                     "sha256": files["source/site.css"]["sha256"]})
+            result = verify_build_inputs(manifest, receipt, build, packet_root=packet)
+            self.assertEqual(result["entrypoint"], "public.html")
+            self.assertTrue(result["files"]["index.html"]["original"])
+            self.assertTrue(result["original_inputs_verified"])
+            self.assertFalse(result["quality_verified"])
+            self.assertEqual(result["unverified_sections"], [{"name": "footer", "reference_id": None}])
+            (build / "reference.png").write_bytes((source / "visual.png").read_bytes())
+            reference_input = {"source": "reference.png", "path": "reference.png",
+                               "sha256": files["source/reference.png"]["sha256"]}
+            with_reference = {**receipt, "mode": "reproduction", "files": [*receipt["files"], reference_input]}
+            result = verify_build_inputs(manifest, with_reference, build, packet_root=packet)
+            self.assertTrue(result["files"]["reference.png"]["original"])
+            exported_reference = packet / "page/source/reference.png"
+            exported_reference.write_bytes(b"different capture")
+            with self.assertRaisesRegex(ValueError, "Exported source differs from the manifest"):
+                verify_build_inputs(manifest, receipt, build, packet_root=packet)
+            with self.assertRaisesRegex(TypeError, "packet_root"):
+                verify_build_inputs(manifest, receipt, build)
+            exported_reference.write_bytes((source / "visual.png").read_bytes())
+            with self.assertRaisesRegex(ValueError, "differs from the exported page blueprint"):
+                verify_build_inputs(manifest, {**receipt, "reference_id": "another-page"}, build, packet_root=packet)
+            (build / "public.html").write_text("changed", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "changed since recording"):
+                verify_build_inputs(manifest, receipt, build, packet_root=packet)
+            receipt["files"][0].update(sha256=hashlib.sha256(b"changed").hexdigest(), change="Revised page title")
+            self.assertFalse(verify_build_inputs(manifest, receipt, build, packet_root=packet)["original_inputs_verified"])
+            with self.assertRaisesRegex(ValueError, "Reproduction input differs from the original"):
+                verify_build_inputs(manifest, {**receipt, "mode": "reproduction"}, build, packet_root=packet)
 
 if __name__ == "__main__":
     unittest.main()

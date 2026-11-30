@@ -40,6 +40,22 @@ pub fn run(args: &[String]) -> i32 {
         print_help();
         return 0;
     };
+    if command == "extract" {
+        if args[1..].iter().any(|flag| flag == "--help" || flag == "-h") {
+            print_help();
+            return 0;
+        }
+        return match design::extract(&args[1..].iter().map(String::as_str).collect::<Vec<_>>()) {
+            Ok(packet) => {
+                println!("{}", serde_json::to_string_pretty(&packet).expect("JSON value"));
+                0
+            }
+            Err(error) => {
+                eprintln!("error: {error}");
+                2
+            }
+        };
+    }
     let flags = match parse(&args[1..]) {
         Ok(flags) => flags,
         Err(message) => {
@@ -502,6 +518,7 @@ USAGE
   unfslop library [\"<query>\"] [--pool designs|components] [--source DOMAIN] [--category NAME] [--reference SCREENSHOT] [--limit N] [--offset N]
   unfslop library --record ID [--record ID]... [--pool designs|components]
   unfslop library \"<query>\" --export-dir NEW_DIRECTORY [--limit N]
+  unfslop extract --checkpoint DIRECTORY [--require-source] [--all | --record ID ...] [--export-dir NEW_DIRECTORY]
   unfslop design \"<design brief>\" [--pool designs|components] [--source DOMAIN]
   unfslop design --record ID [--pool designs|components]
   unfslop context \"<task>\" [--budget N] [--limit N] [--mode M] [--brief] [--all] [--json]

@@ -135,19 +135,23 @@ class Index(NamedTuple):
             text = np.maximum(text, best_chunks[indices])
         return text
 
-    def rank(self, indices, vector):
+    def rank(self, indices, vector, *, asset_available=None):
         text = self.rank_text(indices, vector)
         best = {}
         if self.visual.size:
+            candidates = set(indices)
             for slot, score in enumerate(self.visual @ vector):
                 owner = int(self.owners[slot])
-                if owner not in best or score > best[owner][0]:
-                    best[owner] = (float(score), int(self.asset_indices[slot]), float(self.starts[slot]))
+                if owner not in candidates or (owner in best and score <= best[owner][0]):
+                    continue
+                asset = int(self.asset_indices[slot])
+                if asset_available is None or asset_available(owner, asset):
+                    best[owner] = (float(score), asset, float(self.starts[slot]))
         return text, best
 
 
 def index_path(pool):
-    return DATA_DIR / f"{pool}_gemma2.npz"
+    return Path(os.environ.get("UNFSLOP_INDEX_ROOT", DATA_DIR)) / f"{pool}_gemma2.npz"
 
 
 @cache
@@ -268,18 +272,9 @@ def build_index(pool, batch_size, visual_cache=None, *, text_only=False, text_ca
     if text_only:
         media = []
     checkpoint = model_key()
-    model = load_encoder(vision=bool(media))
-    if visual_cache is not None:
-        visual_cache.mkdir(parents=True, exist_ok=True)
-    visual, owners, asset_indices, starts = [], [], [], []
-    for completed, (owner, index, asset) in enumerate(media, 1):
-        times, vectors = encode_asset(model, asset, checkpoint, visual_cache)
-        visual.extend(vectors)
-        starts.extend(times)
-        owners.extend([owner] * len(times))
-        asset_indices.extend([index] * len(times))
-        if completed % 25 == 0 or completed == len(media):
-            print(f"Visual assets: {completed}/{len(media)} ({len(visual)} windows)", flush=True)
+    # Use the same text encoder for text-only and multimodal builds so either
+    # run can resume the other's shards without repeating the text work.
+    model = load_encoder()
     if text_cache is None:
         text = model.encode_document(
             [document_text(row) for row in rows], normalize_embeddings=True,
@@ -294,7 +289,7 @@ def build_index(pool, batch_size, visual_cache=None, *, text_only=False, text_ca
         shard_rows = 32
         for start in range(0, len(rows), shard_rows):
             batch = rows[start:start + shard_rows]
-            key = hashlib.sha256(f"{checkpoint}:{bool(media)}:{index_digest(batch)}".encode()).hexdigest()
+            key = hashlib.sha256(f"{checkpoint}:False:{index_digest(batch)}".encode()).hexdigest()
             shard = text_cache / f"{pool}-{key}.npz"
             if not shard.exists():
                 t = model.encode_document([document_text(row) for row in batch], normalize_embeddings=True,
@@ -309,6 +304,29 @@ def build_index(pool, batch_size, visual_cache=None, *, text_only=False, text_ca
         text = np.concatenate(texts)
         chunks = np.concatenate(payloads)
         chunk_owners = np.concatenate(payload_owners)
+
+    if visual_cache is not None:
+        visual_cache.mkdir(parents=True, exist_ok=True)
+    visual, owners, asset_indices, starts = [], [], [], []
+    failures = []
+    if media:
+        model = load_encoder(vision=True)
+    for completed, (owner, index, asset) in enumerate(media, 1):
+        try:
+            times, vectors = encode_asset(model, asset, checkpoint, visual_cache)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            message = f"{rows[owner]['id']} ({asset['path']}): {exc}"
+            failures.append(message)
+            print(f"Visual asset failed: {message}", flush=True)
+        else:
+            visual.extend(vectors)
+            starts.extend(times)
+            owners.extend([owner] * len(times))
+            asset_indices.extend([index] * len(times))
+        if completed % 25 == 0 or completed == len(media):
+            print(f"Visual assets: {completed}/{len(media)} ({len(visual)} windows; {len(failures)} failures)", flush=True)
+    if failures:
+        raise RuntimeError(f"{len(failures)}/{len(media)} media assets failed; the existing index was preserved")
     path = index_path(pool)
     save_index(path, version=INDEX_VERSION, model=checkpoint, corpus=index_digest(rows), text=text,
                visual_coverage="text_only" if text_only else "all_local_media",

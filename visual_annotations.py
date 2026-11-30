@@ -45,6 +45,12 @@ def validate_annotation(report, asset_sha256, record_id, duration):
     return result
 
 
+def validate_visual_review(report, asset_sha256, record_id, duration):
+    result = validate_annotation(report, asset_sha256, record_id, duration)
+    result["inspection_method"] = _short_text(report.get("inspection_method"), "inspection method", 240)
+    return result
+
+
 def annotation_text(row):
     descriptions = []
     for asset in row.get("media", []):
@@ -56,7 +62,7 @@ def annotation_text(row):
 
 
 def window_annotation(asset, start, end):
-    annotation = asset.get("annotation")
+    annotation = asset.get("annotation") or asset.get("visual_review")
     if not annotation:
         return None
     return {**annotation, "moments": [item for item in annotation["moments"]

@@ -1,14 +1,21 @@
+from hashlib import sha256
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 import numpy as np
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import semantic_index as semantic
+from eval.evaluate import evaluate, validate_holdout, validate_screenshot_pixels
+from eval.verify_design_packet import PNG
+from search_design_showcases import rank_catalog
 
 
 class FixtureEncoder:
@@ -86,6 +93,84 @@ class PayloadRetrievalTests(unittest.TestCase):
         chunks, owners = semantic.encode_payloads(FixtureEncoder(), [self.rows[1]], batch_size=2)
         self.assertEqual(chunks.shape, (0, semantic.DIM))
         self.assertEqual(owners.shape, (0,))
+
+    def test_lexical_payload_fallback_finds_evidence_without_metadata_matches(self):
+        rows = [{"id": "a", "title": "Pattern showcase"},
+                {"id": "b", "title": "Experimental design", "full_prompt": "Use a lenticular optical effect"}]
+        rank = rank_catalog("lenticular optical", 2, rows, lambda: (None, None), payload_fallback=True)
+        self.assertEqual([row["id"] for row in rank], ["b"])
+        self.assertEqual(rank[0]["retrieval"]["score_kind"], "lexical_payload_fusion")
+
+    def test_metadata_ablation_uses_text_for_a_screenshot_case(self):
+        text_vectors = np.eye(2, semantic.DIM, dtype=np.float32)
+        empty = np.empty(0)
+        index = semantic.Index(text_vectors, empty.reshape(0, semantic.DIM), empty, empty, empty)
+        rows = [{"id": "text"}, {"id": "image"}]
+        query = {"id": "case", "query": "brief", "split": "test",
+                 "relevant": ["text"], "reference": "reference.png"}
+        result = evaluate("metadata", rows, [query], "showcases", index,
+                          {"case": text_vectors[0]}, {"case": text_vectors[1]})
+        self.assertEqual(result["cases"][0]["top"], ["text", "image"])
+        self.assertEqual(result["cases"][0]["query_input"], "text")
+
+    def test_holdout_requires_training_coverage(self):
+        with self.assertRaisesRegex(ValueError, "requires at least one training coverage file"):
+            validate_holdout([], [])
+
+    def test_holdout_rejects_indexed_image_bytes_as_a_query(self):
+        directory = self.catalog.parent
+        (directory / "screenshot.png").write_bytes(PNG)
+        self.rows[0]["media"] = [{"kind": "image", "path": "original.png", "sha256": sha256(PNG).hexdigest()}]
+        self.save_catalog()
+        benchmark = directory / "benchmark.json"
+        benchmark.write_text(json.dumps({"queries": [{"id": "case", "query": "brief", "split": "test",
+            "relevant": ["first"], "family": ["first"], "reference": "screenshot.png"}]}), encoding="utf-8")
+        coverage = directory / "coverage.json"
+        coverage.write_text(json.dumps({"covered": {"text": ["third"]}}), encoding="utf-8")
+        env = {**os.environ, "UNFSLOP_LIBRARY_DATA": str(directory)}
+        evaluator = Path(__file__).with_name("evaluate.py")
+        result = subprocess.run([sys.executable, str(evaluator), "--systems", "lexical", "--held-out",
+                                 "--benchmark", str(benchmark), "--training-coverage", str(coverage)],
+                                env=env, capture_output=True, text=True, encoding="utf-8")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("duplicates an indexed catalog asset", result.stderr)
+
+    def test_holdout_rejects_same_still_pixels_in_different_image_formats(self):
+        directory = self.catalog.parent
+        original = directory / "original.png"
+        screenshot = directory / "screenshot.bmp"
+        image = Image.new("RGB", (2, 2), "red")
+        image.save(original)
+        image.save(screenshot)
+        self.assertNotEqual(original.read_bytes(), screenshot.read_bytes())
+        self.rows[0]["media"] = [{"kind": "image", "path": original.name,
+                                  "sha256": sha256(original.read_bytes()).hexdigest()}]
+        self.save_catalog()
+        benchmark = directory / "benchmark.json"
+        benchmark.write_text(json.dumps({"queries": [{"id": "case", "query": "brief", "split": "test",
+            "relevant": ["first"], "family": ["first"], "reference": screenshot.name}]}), encoding="utf-8")
+        coverage = directory / "coverage.json"
+        coverage.write_text(json.dumps({"covered": {"text": ["third"]}}), encoding="utf-8")
+        env = {**os.environ, "UNFSLOP_LIBRARY_DATA": str(directory), "UNFSLOP_MEDIA_ROOT": str(directory)}
+        evaluator = Path(__file__).with_name("evaluate.py")
+        result = subprocess.run([sys.executable, str(evaluator), "--systems", "lexical", "--held-out",
+                                 "--benchmark", str(benchmark), "--training-coverage", str(coverage)],
+                                env=env, capture_output=True, text=True, encoding="utf-8")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("duplicates the pixels of a catalog still", result.stderr)
+
+    def test_holdout_rejects_screenshot_pixels_reused_across_splits(self):
+        directory = self.catalog.parent
+        dev, test = directory / "dev.png", directory / "test.bmp"
+        image = Image.new("RGB", (2, 2), "green")
+        image.save(dev)
+        image.save(test)
+        queries = [{"id": "dev", "split": "dev"}, {"id": "test", "split": "test"}]
+        with self.assertRaisesRegex(ValueError, "share pixels across dev/test"):
+            validate_screenshot_pixels(queries, {"dev": dev, "test": test}, self.rows)
+        Image.new("RGB", (2, 2), "blue").save(test)
+        self.assertEqual(validate_screenshot_pixels(queries, {"dev": dev, "test": test}, self.rows),
+                         {"checked_catalog_stills": 0, "declared_catalog_stills": 0})
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ import json
 import argparse
 from pathlib import Path
 from collections import Counter
+from functools import lru_cache
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer, ENGLISH_STOP_WORDS
 from sklearn.metrics.pairwise import cosine_similarity
@@ -21,6 +22,7 @@ from visual_annotations import annotation_text, window_annotation
 META_PATH = DATA_DIR / "showcases_meta.json"
 COMPONENTS_META_PATH = DATA_DIR / "components_meta.json"
 SEMANTIC_WEIGHT = 0.7
+LEXICAL_MINIMUM = 0.05
 
 
 def _load_semantic():
@@ -144,7 +146,7 @@ def is_broad_or_creative_query(query: str) -> bool:
     q = query.strip().lower()
     if not q:
         return True
-    words = [w for w in re.split(r"[^a-z0-9]+", q) if len(w) > 1]
+    words = [w for w in re.findall(r"[^\W_]+", q) if len(w) > 1]
     content = [w for w in words
                if w not in ENGLISH_STOP_WORDS and w not in _GENERIC_QUERY_WORDS]
     return len(content) == 0
@@ -188,10 +190,36 @@ def matches_filters(item, source, category, only_3d, only_glass):
             and (not only_glass or is_liquid_glass_showcase(item)))
 
 
+@lru_cache(maxsize=1)
+def _payload_lexical_model(payloads):
+    vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), sublinear_tf=True)
+    return vectorizer, vectorizer.fit_transform(payloads)
+
+
+def _fuse_payload_ranks(query, items, metadata_scores):
+    payloads = [(i, payload) for i, row in enumerate(items) if (payload := (row.get("full_prompt") or "").strip())]
+    if not payloads:
+        return {}
+    try:
+        vectorizer, matrix = _payload_lexical_model(tuple(text for _, text in payloads))
+    except ValueError:
+        return {}
+    similarities = (matrix @ vectorizer.transform([query]).T).toarray().ravel()
+    payload_order = [payloads[i][0] for i in np.argsort(-similarities, kind="stable") if similarities[i] > 0]
+    if not payload_order:
+        return {}
+    metadata_order = [i for i in np.argsort(-metadata_scores, kind="stable") if metadata_scores[i] > LEXICAL_MINIMUM]
+    fused = {}
+    for order in (metadata_order, payload_order):
+        for rank, position in enumerate(order, 1):
+            fused[position] = fused.get(position, 0) + 1 / (60 + rank)
+    return fused
+
+
 def rank_catalog(query, limit, records, load_semantic, *, components=False,
                  filter_3d=False, filter_liquid_glass=False, category_filter=None,
                  source_filter=None, diagnostics=None, candidate_ids=None, query_vector=None,
-                 allow_broad=False, visual_only=False):
+                 allow_broad=False, visual_only=False, include_visual=True, payload_fallback=False):
     """Keep original row positions for vector lookup when filtering."""
     indexed = [(i, item) for i, item in enumerate(records)
                if (candidate_ids is None or item["id"] in candidate_ids)
@@ -226,7 +254,7 @@ def rank_catalog(query, limit, records, load_semantic, *, components=False,
         similarities = cosine_similarity(vectorizer.transform([query]), matrix).ravel()
 
     lower_query = query.lower()
-    terms = [word for word in lower_query.split() if len(word) > 2]
+    terms = set(re.findall(r"\b\w{2,}\b", lower_query)) - ENGLISH_STOP_WORDS
     wants_3d = filter_3d or any(word in lower_query for word in THREED_KEYWORDS)
     wants_glass = filter_liquid_glass or any(word in lower_query for word in LIQUID_GLASS_KEYWORDS)
     spatial_words = ("3d", "webgl", "particle", "liquid", "kinetic", "canvas")
@@ -234,10 +262,8 @@ def rank_catalog(query, limit, records, load_semantic, *, components=False,
     scores = []
     for similarity, title, category, desc, tag in zip(similarities, titles, categories, descriptions, tags):
         title, category, desc, tag = title.lower(), category.lower(), desc.lower(), tag.lower()
-        boost = sum(0.35 for word in terms if word in title)
-        boost += sum(0.20 for word in terms if word in category)
-        boost += sum(0.15 for word in terms if word in desc)
-        boost += sum(0.10 for word in terms if word in tag)
+        boost = sum(weight * len(terms.intersection(re.findall(r"\b\w{2,}\b", field)))
+                    for weight, field in ((0.35, title), (0.20, category), (0.15, desc), (0.10, tag)))
         if wants_3d:
             if any(word in title for word in spatial_words):
                 boost += 0.35
@@ -261,7 +287,18 @@ def rank_catalog(query, limit, records, load_semantic, *, components=False,
     if hybrid:
         vector = encoder([query])[0] if query_vector is None else query_vector
         indices = [i for i, _ in indexed]
-        semantic, visual = embeddings.rank(indices, vector)
+        if include_visual:
+            @lru_cache(maxsize=None)
+            def asset_available(row_index, asset_index):
+                try:
+                    media_path(records[row_index]["media"][asset_index])
+                except OSError:
+                    return False
+                return True
+
+            semantic, visual = embeddings.rank(indices, vector, asset_available=asset_available)
+        else:
+            semantic, visual = embeddings.rank_text(indices, vector), {}
         text_score = _minmax(semantic)
         for position, row_index in enumerate(indices):
             if row_index not in visual:
@@ -270,7 +307,7 @@ def rank_catalog(query, limit, records, load_semantic, *, components=False,
             asset = records[row_index]["media"][asset_index]
             try:
                 visual_hits[row_index] = pack_visual(asset, time, round(score, 4))
-            except FileNotFoundError:
+            except OSError:
                 continue
             # A common cosine scale preserves comparable evidence for text-only results.
             semantic[position] = 0.45 * semantic[position] + 0.55 * score
@@ -279,17 +316,23 @@ def rank_catalog(query, limit, records, load_semantic, *, components=False,
         if visual_only:
             # Image queries must rank actual indexed pixels, never lexical-only
             # rows or a text similarity with an unavailable media file.
-            scores = np.asarray([visual_hits[i]["similarity"] if i in visual_hits else -np.inf
+            scores = np.asarray([visual[i][0] if i in visual_hits else -np.inf
                                  for i, _ in indexed])
+    backend = ("gemma2_multimodal" if visual_hits else "gemma2_text") if hybrid else "lexical"
     if diagnostics is not None:
-        diagnostics["backend"] = ("gemma2_multimodal" if visual_hits else "gemma2_text") if hybrid else "lexical"
-
-    ranked = sorted(zip(scores, indexed), key=lambda pair: pair[0], reverse=True)
+        diagnostics["backend"] = backend
+    fused = _fuse_payload_ranks(query, items, scores) if payload_fallback and not hybrid and not components and terms else {}
+    score_kind = "visual_cosine" if visual_only else "hybrid_relative" if hybrid else "lexical_weighted"
+    ranked = zip(scores, indexed)
+    if fused:
+        ranked = ((score, indexed[position]) for position, score in fused.items())
+        score_kind = "lexical_payload_fusion"
+    ranked = sorted(ranked, key=lambda pair: pair[0], reverse=True)
     return [{**item, "relevance_score": round(float(score), 4),
-             "retrieval": {"query": query, "backend": ("gemma2_multimodal" if visual_hits else "gemma2_text") if hybrid else "lexical", "score_kind": "visual_cosine" if visual_only else "hybrid_relative" if hybrid else "lexical_weighted"},
+             "retrieval": {"query": query, "backend": backend, "score_kind": score_kind},
              **({"visual_evidence": visual_hits[row_index]} if row_index in visual_hits else {})}
             for score, (row_index, item) in ranked[:limit]
-            if np.isfinite(score) and (hybrid or score > 0.05 or not terms)]
+            if np.isfinite(score) and (fused or hybrid or score > LEXICAL_MINIMUM or not terms)]
 
 
 def search(query="", limit=None, filter_3d=False, filter_liquid_glass=False,
@@ -325,6 +368,8 @@ def pack_visual(asset, seconds=0.0, similarity=None):
         "kind": asset["kind"], "path": str(media_path(asset)),
         "seconds": seconds, "similarity": similarity,
     }
+    if drive_id := asset.get("drive_id"):
+        evidence["drive_url"] = f"https://drive.google.com/file/d/{drive_id}/view"
     if annotation := window_annotation(asset, seconds, seconds + VISUAL_WINDOW_SECONDS):
         evidence["annotation"] = annotation
     return evidence

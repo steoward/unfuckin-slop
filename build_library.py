@@ -57,6 +57,7 @@ def reference_contract(result):
         "video": result["video_url"],
         "registry": result["use"].get("registry_url"),
         "bundle": delivery.get("source_bundle", {}).get("source_url"),
+        "upstream_source": delivery.get("source_bundle", {}).get("upstream_url"),
     }
     exact_urls = {}
     for role, url in urls.items():
@@ -77,6 +78,8 @@ def reference_contract(result):
         missing.append("full_payload")
     if delivery["tier"] == "source_bundle" and delivery.get("bundle_status") != "verified":
         missing.append("verified_source_bundle")
+    if delivery.get("original_prompt_entry", {}).get("status") == "unavailable":
+        missing.append("verified_original_prompt_entry")
     if delivery["tier"] == "registry_pointer":
         missing.append("verified_registry_source")
     if inspection["status"] != "verified":
@@ -117,12 +120,20 @@ def entry(row, pool, *, full=False):
         result["retrieval"] = row["retrieval"]
     if full:
         result["record"] = {key: value for key, value in row.items() if key not in {"relevance_score", "visual_evidence", "retrieval"}}
-        result["inspection"] = full_evidence(row, result["visual_evidence"])
+        delivery = result["delivery"]
+        if composition := delivery.get("composition"):
+            assets = {asset["path"]: asset for asset in delivery["assets"]}
+            result["inspection"] = {"status": "verified", "page_states": [
+                {"id": state["id"], "viewport": state["viewport"],
+                 "asset": assets[state["evidence"]]} for state in composition["states"]]}
+        else:
+            result["inspection"] = full_evidence(row, result["visual_evidence"])
         result["reference_contract"] = reference_contract(result)
     return result
 
 
-def select(query, pool, records, candidates, limit, *, context=None, query_vector=None, visual_only=False):
+def select(query, pool, records, candidates, limit, *, context=None, query_vector=None,
+           visual_only=False, payload_fallback=False):
     exact = [] if visual_only else search.exact_references(query, candidates)
     if exact:
         return [{**row, "retrieval": {"backend": "catalog_exact", "query": query}} for row in exact[:limit]], "catalog_exact"
@@ -134,7 +145,7 @@ def select(query, pool, records, candidates, limit, *, context=None, query_vecto
     matches = search.rank_catalog(
         ranking_query, limit, records, load_index, components=pool == "components",
         candidate_ids={row["id"] for row in candidates}, diagnostics=details,
-        query_vector=query_vector, allow_broad=True, visual_only=visual_only,
+        query_vector=query_vector, allow_broad=True, visual_only=visual_only, payload_fallback=payload_fallback,
     )
     return matches, details.get("backend")
 
@@ -206,8 +217,9 @@ def build_plan(args, catalogs, brief):
     if args.local:
         designs = [row for row in designs if row.get("full_prompt") or row.get("source_bundle")]
         components = [row for row in components if row.get("source_bundle") or (row["source_site"] == "skiper-ui.com" and row.get("full_prompt"))]
-    foundation = [row for row in designs if row.get("type") in
-                  {"hero", "landing", "landing-page", "3d website", "dashboard", "mobile", "showcase"}]
+    foundation = [row for row in designs if (row.get("type") or "").casefold() in
+                  {"hero", "landing", "landing-page", "3d website", "dashboard", "mobile", "showcase"}
+                  or (row.get("source_bundle") or {}).get("composition")]
     # Do not assemble a generic five-section landing page around every brief.
     # The retrieved blueprint owns composition; supplementary slots are explicit.
     sections = args.section or [("hero", DEFAULT_SECTIONS["hero"])]
@@ -229,9 +241,31 @@ def build_plan(args, catalogs, brief):
         }
 
     pinned = search.exact_references(brief, designs)
-    anchors, backend = select(brief, "designs", catalogs["designs"], pinned or foundation, args.limit,
-                              query_vector=vectors.get(brief))
-    blueprint = choose("page-blueprint", [(row, "designs") for row in anchors], {"designs": backend})
+    page_pool = "designs"
+    if not pinned:
+        component_pages = [row for row in components if (row.get("source_bundle") or {}).get("composition")]
+        if pinned := search.exact_references(brief, component_pages):
+            page_pool = "components"
+    anchors, backend = select(brief, page_pool, catalogs[page_pool], pinned or foundation, args.limit,
+                              query_vector=vectors.get(brief), payload_fallback=True)
+    blueprint = None
+    if not pinned:
+        requested_slots = {name for name, _ in args.section or []}
+        for row in anchors:
+            declaration = (row.get("source_bundle") or {}).get("composition")
+            if not declaration or not requested_slots.issubset(declaration.get("extension_slots", [])):
+                continue
+            candidate = entry(row, page_pool, full=True)
+            if candidate["delivery"].get("composition"):
+                selected_ids.add(row["id"])
+                blueprint = {"name": "page-blueprint", "backends": {page_pool: backend}, "selected": candidate,
+                             "alternatives": [entry(other, page_pool, full=args.full) for other in anchors
+                                              if other["id"] != row["id"]]}
+                break
+    if blueprint is None:
+        blueprint = choose("page-blueprint", [(row, page_pool) for row in anchors], {page_pool: backend})
+    page_contract = ((blueprint["selected"] or {}).get("delivery") or {}).get("composition")
+    extension_slots = set(page_contract["extension_slots"]) if page_contract else set()
     parts = []
     for (name, query), context in zip(sections, queries[1:]):
         if not args.section and name == "hero" and anchors:
@@ -273,11 +307,15 @@ def build_plan(args, catalogs, brief):
                 first = original[0]
                 ordered = [first] + [item for item in ordered if item[0]["id"] != first[0]["id"]]
         parts.append(choose(name, ordered, backends))
+    extensions = {name: ("declared_slot" if name in extension_slots else "review_required")
+                  for name, _ in args.section or []}
+    unresolved_extensions = [name for name, status in extensions.items() if status == "review_required"]
     selected_slots = [blueprint, *parts]
     selected = [part["selected"] for part in selected_slots if part.get("selected") and not part.get("uses_blueprint")]
     gaps = [{"id": row["id"], "missing": row["reference_contract"]["missing_evidence"]}
             for row in selected if row["reference_contract"]["missing_evidence"]]
     lexical = [row["id"] for row in selected if row.get("retrieval", {}).get("backend") == "lexical"]
+    page_source = "verified_bundle" if page_contract else "reference_only" if blueprint["selected"] else "missing"
     return {
         "status": "ok" if blueprint["selected"] and all(p["selected"] for p in parts) else "partial",
         "brief": brief,
@@ -285,9 +323,12 @@ def build_plan(args, catalogs, brief):
         "composition": {"policy": "single_blueprint", "mode": "pinned_reference" if pinned else "adaptation",
                         "anchor_id": blueprint["selected"]["id"] if blueprint["selected"] else None,
                         "supplementary_sections": [name for name, _ in args.section or []],
+                        "page_contract": page_contract, "extension_compatibility": extensions,
                         "rule": "Keep the blueprint's complete composition. Add only explicitly requested compatible sections; do not invent generic sections."},
-        "execution_readiness": {"status": "review_required" if gaps or lexical or not selected else "comparison_required",
+        "execution_readiness": {"status": "review_required" if gaps or lexical or not selected or unresolved_extensions else "comparison_required",
                                 "evidence_gaps": gaps, "lexical_selections": lexical,
+                                "page_source": page_source,
+                                "unresolved_extensions": unresolved_extensions,
                                 "quality_verified": False},
         "instructions": [
             "Choose reproduction for an unchanged reference or adaptation when the brief changes its content, assets or design. Pin the reference ID and keep its exact source and asset evidence.",

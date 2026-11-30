@@ -11,7 +11,8 @@ import subprocess
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from semantic_index import DATA_DIR, VISUAL_WINDOW_SECONDS, media_path
-from source_bundle import open_source_bundle
+from prompt_archive import open_prompt_entry
+from source_bundle import open_source_bundle, page_composition
 
 
 SOURCE_FILE = re.compile(r"(?m)^--- file: ([^\r\n]+?) ---[ \t]*\r?\n```[^\r\n]*\r?\n(.*?)^```[ \t]*\r?$", re.DOTALL)
@@ -55,14 +56,35 @@ def material_contract(row, kind, full=False):
     }
     if full:
         result.update(payload=body or None, files=files)
+        if origin := row.get("prompt_archive"):
+            try:
+                root = Path(os.environ.get("UNFSLOP_PROMPT_ROOT", DATA_DIR / "prompts"))
+                contents = open_prompt_entry(root, origin)
+                result["original_prompt_entry"] = {**origin, "content": contents, "status": "verified"}
+                if tier == "source_snapshot":
+                    original_files = source_files(contents)
+                    if [(file["path"], file["content"].replace("\r\n", "\n")) for file in original_files] != [
+                        (file["path"], file["content"]) for file in files
+                    ]:
+                        raise ValueError("Original named source blocks disagree with the catalog payload")
+                    result["files"] = original_files
+                    if row.get("source_site") == "skiper-ui.com":
+                        result["license"] = result["license"] or "Skiper UI Free (attribution required)"
+                        result["license_url"] = "https://skiper-ui.com/docs/quick-start"
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                result["original_prompt_entry"] = {**origin, "status": "unavailable", "error": str(exc)}
     if bundle:
         result["source_bundle"] = {key: bundle[key] for key in ("source_url", "revision", "license", "rights", "dependencies")}
+        if "upstream_url" in bundle:
+            result["source_bundle"]["upstream_url"] = bundle["upstream_url"]
         if full:
             root = Path(os.environ.get("UNFSLOP_SOURCE_ROOT", DATA_DIR / "sources"))
             try:
                 files, assets = open_source_bundle(bundle, root)
+                if "composition" in bundle:
+                    result["composition"] = page_composition(bundle["composition"], bundle["files"])
                 result.update(files=files, assets=assets, bundle_status="verified")
-            except (OSError, ValueError) as exc:
+            except (OSError, ValueError, KeyError, TypeError) as exc:
                 result.update(files=[], assets=[], bundle_status="unavailable", bundle_error=str(exc),
                               requires_reconstruction=True)
     return result
