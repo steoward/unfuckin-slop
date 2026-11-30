@@ -45,7 +45,7 @@ class ReferenceContractTests(unittest.TestCase):
         ))
 
     def test_selected_reference_preserves_evidence_and_requires_comparison(self):
-        plan = self.run_library("plan", "sound-atlas")
+        plan = self.run_library("plan", "sound-atlas", "--preview")
         selected = plan["blueprint"]["selected"]
         contract = selected["reference_contract"]
         self.assertEqual(contract["reference_id"], "sound-atlas")

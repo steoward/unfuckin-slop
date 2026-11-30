@@ -23,6 +23,10 @@ struct Flags {
     reference: Option<String>,
     export_dir: Option<String>,
     no_export: bool,
+    checkpoint: Option<String>,
+    scope: Option<String>,
+    palette: Vec<String>,
+    preview: bool,
     offset: Option<usize>,
     sections: Vec<String>,
     full: bool,
@@ -40,12 +44,18 @@ pub fn run(args: &[String]) -> i32 {
         print_help();
         return 0;
     };
-    if command == "extract" {
+    if matches!(command.as_str(), "extract" | "verify") {
         if args[1..].iter().any(|flag| flag == "--help" || flag == "-h") {
             print_help();
             return 0;
         }
-        return match design::extract(&args[1..].iter().map(String::as_str).collect::<Vec<_>>()) {
+        let arguments = args[1..].iter().map(String::as_str).collect::<Vec<_>>();
+        let result = if command == "extract" {
+            design::extract(&arguments)
+        } else {
+            design::verify(&arguments)
+        };
+        return match result {
             Ok(packet) => {
                 println!("{}", serde_json::to_string_pretty(&packet).expect("JSON value"));
                 0
@@ -126,6 +136,10 @@ fn parse(args: &[String]) -> Result<Flags, String> {
             "--reference" => flags.reference = Some(next_value(args, &mut index, "--reference")?),
             "--export-dir" => flags.export_dir = Some(next_value(args, &mut index, "--export-dir")?),
             "--no-export" => flags.no_export = true,
+            "--checkpoint" => flags.checkpoint = Some(next_value(args, &mut index, "--checkpoint")?),
+            "--scope" => flags.scope = Some(next_value(args, &mut index, "--scope")?),
+            "--palette" => flags.palette.push(next_value(args, &mut index, "--palette")?),
+            "--preview" => flags.preview = true,
             "--section" => flags.sections.push(next_value(args, &mut index, "--section")?),
             "--offset" => {
                 let value = next_value(args, &mut index, "--offset")?;
@@ -219,6 +233,8 @@ fn build_library_cmd(operation: &str, flags: Flags) -> i32 {
         ("--export-dir", flags.export_dir.as_deref()),
         ("--limit", limit.as_deref()),
         ("--offset", offset.as_deref()),
+        ("--checkpoint", flags.checkpoint.as_deref()),
+        ("--scope", flags.scope.as_deref()),
     ] {
         if let Some(value) = value {
             args.extend([flag, value]);
@@ -229,6 +245,12 @@ fn build_library_cmd(operation: &str, flags: Flags) -> i32 {
     }
     for section in &flags.sections {
         args.extend(["--section", section]);
+    }
+    for palette in &flags.palette {
+        args.extend(["--palette", palette]);
+    }
+    if flags.preview {
+        args.push("--preview");
     }
     if flags.full {
         args.push("--full");
@@ -247,7 +269,12 @@ fn build_library_cmd(operation: &str, flags: Flags) -> i32 {
     match design::build_library(&args) {
         Ok(packet) => {
             println!("{}", serde_json::to_string_pretty(&packet).expect("JSON value"));
-            0
+            if operation == "plan" && !flags.preview
+                && (packet["status"] != "ok" || packet["build_allowed"] != true) {
+                2
+            } else {
+                0
+            }
         }
         Err(error) => {
             eprintln!("error: {error}");
@@ -373,7 +400,7 @@ fn install_cmd(flags: Flags) -> i32 {
                 target.to_string_lossy().replace('\\', "/")
             );
             println!("binary copied to {}/bin", target.to_string_lossy().replace('\\', "/"));
-            println!("next: point your agent's skill directory at that folder, then `unfslop plan \"<product brief>\"`.");
+            println!("Build from a trained checkpoint with `unfslop plan \"<brief>\" --checkpoint DIRECTORY --export-dir NEW_DIRECTORY`.");
             0
         }
         Err(error) => {
@@ -514,7 +541,10 @@ fn print_help() {
         "unfuckin-slop · model-ranked UI library for coding agents
 
 USAGE
-  unfslop plan \"<product brief>\" [--section NAME=QUERY]... [--limit N] [--full] [--local]
+  unfslop plan \"<brief>\" --export-dir NEW_DIRECTORY [--checkpoint DIRECTORY] [--scope page|component]
+               [--section NAME=QUERY]... [--palette RECORD:--TOKEN=COLOR]...
+  unfslop plan \"<brief>\" --preview
+  unfslop verify PACKET/manifest.json RECEIPT.json PROJECT
   unfslop library [\"<query>\"] [--pool designs|components] [--source DOMAIN] [--category NAME] [--reference SCREENSHOT] [--limit N] [--offset N]
   unfslop library --record ID [--record ID]... [--pool designs|components]
   unfslop library \"<query>\" --export-dir NEW_DIRECTORY [--limit N]
@@ -529,7 +559,8 @@ USAGE
   unfslop install [--dir PATH | --user] [--agent claude|antigravity|codex|cursor|opencode] [--force]
   unfslop doctor | stats | version | help
 
-PLAN returns complete selected material; --full also expands alternatives. LIBRARY browses, searches and opens full records with --record or --full.
+PLAN uses a verified EmbeddingGemma 2 checkpoint (or UNFSLOP_CHECKPOINT) and exports trained originals. Missing evidence blocks the build.
+PREVIEW and LIBRARY explore the catalog. Use --record or --full to inspect a record.
 CONTEXT ranks craft cards within a budget (default {} tok, {} cards).",
         pack::DEFAULT_BUDGET, pack::DEFAULT_LIMIT
     );

@@ -6,7 +6,7 @@ import shutil
 from tempfile import TemporaryDirectory
 
 from source_bundle import resolve_file, safe_relative, sha256_file
-from semantic_index import verified_media_path
+from semantic_index import MODEL_ID, REVISION, verified_media_path
 
 
 def export_packet(packet, destination):
@@ -114,6 +114,9 @@ def export_packet(packet, destination):
                     "complete_build_verified": False}
         if "training" in packet:
             manifest["training"] = packet["training"]
+        if "mode_scope" in packet:
+            manifest["mode_scope"] = packet["mode_scope"]
+            manifest["inference"] = packet["inference"]
         if "blueprint" in packet:
             manifest["blueprint_id"] = (packet["blueprint"].get("selected") or {}).get("id")
             manifest["sections"] = [{"name": slot["name"], "reference_id": (slot.get("selected") or {}).get("id")}
@@ -123,8 +126,89 @@ def export_packet(packet, destination):
     return {"path": str(destination), "records": len(records), "manifest": str(destination / "manifest.json")}
 
 
+def exported_inputs(record, packet_root, *, allow_palette=True):
+    originals, required = {}, set()
+    for item in record["files"]:
+        source = item["path"]
+        role = item.get("role")
+        if role != "palette_overlay" and not source.startswith("source/"):
+            continue
+        if role == "palette_overlay" and not allow_palette:
+            raise ValueError("A packet with a palette overlay requires an adaptation receipt")
+        exported = resolve_file(packet_root, f"{record['id']}/{source}")
+        if sha256_file(exported) != item["sha256"]:
+            kind = "palette" if role == "palette_overlay" else "source"
+            raise ValueError(f"Exported {kind} differs from the manifest: {source}")
+        if source in originals:
+            raise ValueError(f"Duplicate exported input: {source}")
+        originals[source] = item["sha256"]
+        build_input = item.get("build_input", role != "page_comparison")
+        if type(build_input) is not bool:
+            raise ValueError(f"build_input must be a boolean: {source}")
+        if build_input or role == "palette_overlay":
+            required.add(source)
+    return originals, required
+
+
+def verify_trained_inputs(manifest, receipt, build_root, packet_root):
+    scope = manifest["mode_scope"]
+    inference = manifest["inference"]
+    blueprint = manifest["blueprint_id"]
+    record_ids = [blueprint, *(section["reference_id"] for section in manifest["sections"])]
+    records = manifest["records"]
+    if (scope not in {"page", "component"} or inference["backend"] != "gemma2_trained"
+            or inference["model"] != MODEL_ID or inference["revision"] != REVISION
+            or inference["record_ids"] != record_ids or [record["id"] for record in records] != record_ids
+            or len(set(record_ids)) != len(record_ids) or (scope == "component" and len(records) != 1)):
+        raise ValueError("Manifest is missing a consistent trained selection")
+    declared = {record["reference_id"]: record["files"] for record in receipt["records"]}
+    if len(declared) != len(receipt["records"]) or set(declared) != set(record_ids):
+        raise ValueError("The receipt must map every selected record exactly once")
+
+    verified, destinations = {}, {}
+    for record in records:
+        record_id = record["id"]
+        originals, required = exported_inputs(record, packet_root)
+        trained_paths = record["training"]["source_paths"]
+        if not trained_paths or record["tier"] != "source_bundle":
+            raise ValueError(f"No trained source bundle for {record_id}")
+        required.update(f"source/{source}" for source in trained_paths)
+        if scope == "page" and record_id == blueprint:
+            if not (contract := record.get("composition")):
+                raise ValueError(f"No verified page contract for {record_id}")
+            required.add(f"source/{contract['entrypoint']}")
+            required.update(f"source/{source}" for region in contract["regions"] for source in region["files"])
+
+        inputs = {}
+        for item in declared[record_id]:
+            source = item["source"]
+            target = str(safe_relative(item["path"]))
+            if source not in originals or source in inputs:
+                raise ValueError(f"Unknown source or duplicate integration mapping: {record_id}/{source}")
+            expected = originals[source]
+            destination = resolve_file(build_root, target)
+            destination_key = str(destination).casefold()
+            if destinations.get(destination_key, (source, expected)) != (source, expected):
+                raise ValueError(f"Conflicting integration mapping: {target}")
+            actual = sha256_file(destination)
+            if actual != expected or item.get("sha256", expected) != expected:
+                raise ValueError(f"Build input differs from the packet: {target}")
+            inputs[source] = {"path": target, "sha256": actual}
+            destinations[destination_key] = (source, expected)
+        if missing := required - inputs.keys():
+            raise ValueError(f"Missing original inputs for {record_id}: {', '.join(sorted(missing))}")
+        verified[record_id] = inputs
+    result = {"mode_scope": scope, "records": verified, "original_inputs_verified": True, "quality_verified": False}
+    if scope == "page":
+        entrypoint = f"source/{records[0]['composition']['entrypoint']}"
+        result["entrypoint"] = verified[blueprint][entrypoint]["path"]
+    return result
+
+
 def verify_build_inputs(manifest, receipt, build_root, *, packet_root):
     """Check a build's declared source integration against its export and local files."""
+    if "mode_scope" in manifest or "inference" in manifest:
+        return verify_trained_inputs(manifest, receipt, build_root, packet_root)
     record_id = receipt["reference_id"]
     mode = receipt.get("mode", "adaptation")
     if mode not in {"adaptation", "reproduction"}:
@@ -136,27 +220,10 @@ def verify_build_inputs(manifest, receipt, build_root, *, packet_root):
         raise ValueError(f"No verified page contract for {record_id}")
     contract = record["composition"]
     required = {contract["entrypoint"], *(path for region in contract["regions"] for path in region["files"])}
-    originals = {}
-    for item in record["files"]:
-        if item.get("role") == "palette_overlay":
-            if mode == "reproduction":
-                raise ValueError("A packet with a palette overlay requires an adaptation receipt")
-            exported = resolve_file(packet_root, f"{record_id}/{item['path']}")
-            if sha256_file(exported) != item["sha256"]:
-                raise ValueError(f"Exported palette differs from the manifest: {item['path']}")
-            continue
-        if not item["path"].startswith("source/"):
-            continue
-        exported = resolve_file(packet_root, f"{record_id}/{item['path']}")
-        if sha256_file(exported) != item["sha256"]:
-            raise ValueError(f"Exported source differs from the manifest: {item['path']}")
-        source = item["path"].removeprefix("source/")
-        originals[source] = item["sha256"]
-        build_input = item.get("build_input", item.get("role") != "page_comparison")
-        if type(build_input) is not bool:
-            raise ValueError(f"build_input must be a boolean: {source}")
-        if build_input:
-            required.add(source)
+    file_hashes, required_paths = exported_inputs(record, packet_root, allow_palette=mode != "reproduction")
+    originals = {path.removeprefix("source/"): digest for path, digest in file_hashes.items()
+                 if path.startswith("source/")}
+    required.update(path.removeprefix("source/") for path in required_paths if path.startswith("source/"))
     integrated, destinations = {}, set()
     for item in receipt["files"]:
         source = item["source"]
@@ -184,14 +251,17 @@ def verify_build_inputs(manifest, receipt, build_root, *, packet_root):
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="Verify a whole-page build receipt")
+    parser = argparse.ArgumentParser(description="Verify original source files declared in a build receipt")
     parser.add_argument("manifest", type=Path)
     parser.add_argument("receipt", type=Path)
     parser.add_argument("build_root", type=Path)
+    parser.add_argument("--trained-only", action="store_true")
     args = parser.parse_args()
     try:
-        result = verify_build_inputs(json.loads(args.manifest.read_text(encoding="utf-8")),
-                                     json.loads(args.receipt.read_text(encoding="utf-8")), args.build_root,
+        manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
+        if args.trained_only and "mode_scope" not in manifest:
+            raise ValueError("A strict model-backed plan is required for this receipt")
+        result = verify_build_inputs(manifest, json.loads(args.receipt.read_text(encoding="utf-8")), args.build_root,
                                      packet_root=args.manifest.parent)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.error(str(exc))

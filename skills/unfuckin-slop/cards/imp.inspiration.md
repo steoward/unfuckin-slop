@@ -1,22 +1,22 @@
 ---
 id: imp.inspiration
-title: Find a reference for a design decision
+title: Inspect and reuse trained UI
 triggers: inspiration, reference, example, gallery, pixlpin, motionsites, skiper, 21st, screenshot, ui pattern, motion reference
 pulls: imp.craft-floor, imp.layout, imp.modes
 weight: 7
 ---
 
-# Find evidence for a design decision
+# Trained UI library
 
-Describe the interaction or layout you need to study. For a bilingual events calendar, ask how a week view becomes a readable agenda at phone width. Search the product’s own screens first for a focused repair.
+- `unfslop plan "<brief>" --export-dir NEW_PACKET` runs EmbeddingGemma 2 with the full matching training checkpoint. Set `UNFSLOP_CHECKPOINT`, `UNFSLOP_SOURCE_ROOT` for detached source, and `UNFSLOP_PYTHON` for your Python runtime. `UNFSLOP_MODEL` can point to the pinned local weights. A strict plan ranks checkpoint records directly; catalog indexes are optional.
+- `unfslop plan "<brief>" --preview`, `unfslop library`, and `unfslop design` are for inspection. Registry links, specifications, videos, and screenshots can identify a reference. A build needs a verified implementation and matching positive training coverage.
+- `unfslop extract --checkpoint DIRECTORY --require-source --record ID --export-dir NEW_PACKET` exports an already known record without inference. Use the strict plan for any UI build.
+- The inference-only public LoRA archive is for experimentation. Use a full checkpoint with `coverage.json`, the matching training archive and source files for the build gate.
 
-- Run `unfslop library "<specific brief>"` to rank page and component records, or omit the brief to browse. Narrow by `--pool components`, `--source DOMAIN` or `--category NAME`. Use `unfslop design "<specific brief>"` for a compact packet with craft guidance.
-- Choose by title, description, and source. Inspect the original preview or video where available. Read the full stored material with `unfslop library --record ID`. Read multiple records by repeating `--record`.
-- A video link can show movement in the original when you open it. A build prompt can describe layout and motion. A component snapshot can reveal the interaction’s structure. A registry entry points to upstream code and may require access. Check the actual assets and dependencies before using a reference as an implementation guide.
-- Borrow a relationship the product needs, such as a fixed price column next to wrapping names. Check it with real content and the primary input methods. If the closest matches miss the task, query again with the interaction or use product conventions and the craft cards.
+## Verify the integration
 
-## Extract exact trained elements
+```json
+{"records":[{"reference_id":"ID","files":[{"source":"source/Card.tsx","path":"src/Card.tsx"}]}]}
+```
 
-List a checkpoint's coverage with `unfslop extract --checkpoint DIRECTORY`. Export exact IDs together with repeated `--record ID` and `--export-dir NEW_PRIVATE_DIRECTORY`. Use `--all` to export the whole recorded set. Add `--require-source` when you need original implementation files. Use the packet manifest to identify the exact original material. A specification, registry pointer or visual reference may lack implementation files. Describe the gap before making a fidelity claim.
-
-For a requested color change on a tokenized source, add `--palette 'ID:--token=#hex'`. Use the emitted `adaptation/palette.css` and wrap the reused element in `data-unfslop="ID"`. Keep the original files from `source/` for comparison. Check the rendered colors, interactive states and local token declarations in the composed page.
+Copy each required path from the packet manifest into `source` in the receipt and set `path` to the actual project-relative file. Include all selected references and any `adaptation/palette.css`. Run `unfslop verify PACKET/manifest.json RECEIPT.json PROJECT`, then test the rendered entrypoint and original interactions.

@@ -74,6 +74,19 @@ class TrainingArchiveTests(unittest.TestCase):
             extract(self.args)
         self.assertFalse(self.args.export_dir.exists())
 
+    def test_training_negative_is_excluded_from_extraction(self):
+        self.coverage["text"] = ["page"]
+        self.coverage["negative_text"] = ["component"]
+        self.fingerprinted_report()
+        result = extract(self.args)
+        self.assertEqual([item["id"] for item in result["records"]], ["page"])
+        self.args.all = False
+        self.args.record = ["component"]
+        self.args.export_dir = self.root / "negative"
+        with self.assertRaisesRegex(ValueError, "only as training negatives"):
+            extract(self.args)
+        self.assertFalse(self.args.export_dir.exists())
+
     def test_palette_exports_scoped_override_next_to_verified_original(self):
         stylesheet = b':root { --accent: #123456; }\r\n.card { color: var(--accent); }'
         (self.root / "styles.css").write_bytes(stylesheet)

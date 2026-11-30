@@ -72,7 +72,7 @@ def covered_records(coverage):
     if not isinstance(coverage, dict):
         raise ValueError("This checkpoint did not record the IDs it trained on")
     records = {}
-    for kind in ("text", "negative_text", "source_chunks", "image", "video", "image_windows", "video_windows"):
+    for kind in ("text", "negative_text", "source_chunks", "payload_chunks", "image", "video", "image_windows", "video_windows"):
         for item in coverage.get(kind, []):
             record_id = item if kind in {"text", "negative_text"} else item.partition(":")[0]
             records.setdefault(record_id, {}).setdefault(kind, []).append(item)
@@ -91,15 +91,20 @@ def extract(args):
         if sha256_file(args.checkpoint / file) != digest:
             raise ValueError(f"Checkpoint adapter differs from its training record: {file}")
     tracked = covered_records(report.get("covered"))
-    record_ids = sorted(tracked) if args.all else args.record
+    positives = {record_id for record_id, coverage in tracked.items() if coverage.keys() - {"negative_text"}}
+    if not positives:
+        raise ValueError("The checkpoint has no positively trained records")
+    record_ids = sorted(positives) if args.all else args.record
     if len(set(record_ids)) != len(record_ids):
         raise ValueError("Choose each record ID only once")
-    selected_ids = record_ids or sorted(tracked)
+    selected_ids = record_ids or sorted(positives)
     if len({record_export_key(record_id) for record_id in selected_ids}) != len(selected_ids):
         raise ValueError("Record IDs collide when exported to a case-insensitive filesystem")
     unknown = set(selected_ids) - tracked.keys()
     if unknown:
         raise ValueError(f"IDs absent from checkpoint coverage: {', '.join(sorted(unknown))}")
+    if negative_only := set(selected_ids) - positives:
+        raise ValueError(f"IDs used only as training negatives: {', '.join(sorted(negative_only))}")
     palettes = {}
     for override in args.palette:
         record_id, sep, assignment = override.partition(":")
@@ -144,7 +149,7 @@ def extract(args):
 
     training = {"checkpoint_step": report["step"], "coverage_sha256": hashlib.sha256(coverage_bytes).hexdigest(),
                 "training_signature": report["training_signature"],
-                "provenance": archive, "covered_count": len(tracked)}
+                "provenance": archive, "covered_count": len(positives)}
     if fingerprints is not None:
         training["catalog_sha256"] = report.get("catalog_sha256")
     items, summaries = [], []

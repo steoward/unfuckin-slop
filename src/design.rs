@@ -12,7 +12,7 @@ use crate::{cards::Library, index};
 const SCRIPT: &str = "search_design_showcases.py";
 const BUILD_LIBRARY: &str = "build_library.py";
 const LIBRARY_FILES: &[&str] = &[
-    SCRIPT, BUILD_LIBRARY, "semantic_index.py", "visual_annotations.py", "source_material.py", "source_bundle.py", "delivery_packet.py", "prepare_catalog.py", "training_archive.py", "palette_overlay.py", "prompt_archive.py", "requirements.txt",
+    SCRIPT, BUILD_LIBRARY, "semantic_index.py", "visual_annotations.py", "source_material.py", "source_bundle.py", "delivery_packet.py", "prepare_catalog.py", "training_archive.py", "trained_plan.py", "palette_overlay.py", "prompt_archive.py", "requirements.txt",
 ];
 
 
@@ -41,7 +41,13 @@ fn library_root() -> Option<PathBuf> {
 }
 
 pub(crate) fn install_library(target: &Path) -> io::Result<()> {
-    let Some(root) = library_root() else { return Ok(()) };
+    let root = library_root().ok_or_else(|| io::Error::new(
+        io::ErrorKind::NotFound, "Install from the source checkout or set UNFSLOP_DESIGN_LIBRARY to its root.",
+    ))?;
+    if let Some(missing) = LIBRARY_FILES.iter().find(|relative| !root.join(relative).is_file()) {
+        return Err(io::Error::new(io::ErrorKind::NotFound,
+            format!("Design library is incomplete ({missing} missing). Install from the current source checkout.")));
+    }
     let destination = target.join("design-library");
     if destination.is_dir() && destination.canonicalize()? == root.canonicalize()? {
         return Ok(());
@@ -69,6 +75,9 @@ pub(crate) fn install_library(target: &Path) -> io::Result<()> {
 
 fn retrieve(script: &str, args: &[&str]) -> Result<Value, String> {
     let root = library_root().ok_or("Install from the source checkout or set UNFSLOP_DESIGN_LIBRARY to its root.")?;
+    if script == BUILD_LIBRARY && args.first() == Some(&"plan") && !root.join("trained_plan.py").is_file() {
+        return Err("Installed design library is outdated. Reinstall the skill from the current source checkout.".into());
+    }
     let python = std::env::var_os("UNFSLOP_PYTHON")
         .unwrap_or_else(|| if cfg!(windows) { "python" } else { "python3" }.into());
     let output = Command::new(python)
@@ -77,6 +86,13 @@ fn retrieve(script: &str, args: &[&str]) -> Result<Value, String> {
         .output()
         .map_err(|e| format!("Cannot start Python ({e}). Set UNFSLOP_PYTHON to a Python executable."))?;
     if !output.status.success() {
+        if script == BUILD_LIBRARY && args.first() == Some(&"plan") && output.status.code() == Some(2) {
+            if let Ok(packet) = serde_json::from_slice::<Value>(&output.stdout) {
+                if packet["status"] == "blocked" {
+                    return Ok(packet);
+                }
+            }
+        }
         let stderr = String::from_utf8_lossy(&output.stderr);
         let detail = stderr.lines().last().unwrap_or("retriever exited without a diagnostic");
         if output.status.code() == Some(2) {
@@ -97,6 +113,12 @@ pub fn build_library(args: &[&str]) -> Result<Value, String> {
 
 pub fn extract(args: &[&str]) -> Result<Value, String> {
     retrieve("training_archive.py", args)
+}
+
+pub fn verify(args: &[&str]) -> Result<Value, String> {
+    let mut strict_args = vec!["--trained-only"];
+    strict_args.extend_from_slice(args);
+    retrieve("delivery_packet.py", &strict_args)
 }
 
 pub fn brief(lib: &Library, query: &str, pool: &str, source: Option<&str>) -> Value {

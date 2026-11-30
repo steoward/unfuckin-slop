@@ -52,6 +52,7 @@ def test_cli(binary, location):
     for name, rows in (("showcases", designs), ("components", components)):
         (location / f"{name}_meta.json").write_text(json.dumps(rows), encoding="utf-8")
     env = {**os.environ, "UNFSLOP_LIBRARY_DATA": str(location), "UNFSLOP_MEDIA_ROOT": str(media_root)}
+    env.pop("UNFSLOP_CHECKPOINT", None)
 
     def run(*args):
         return json.loads(subprocess.check_output([binary, *args], env=env, encoding="utf-8"))
@@ -93,9 +94,24 @@ def test_cli(binary, location):
     registry = check_delivery(items[1], components[1]["full_prompt"], "registry_pointer")
     assert registry["files"] == [] and registry["source_file_count"] == 0
     assert registry["requires_reconstruction"] is True
+    strict_export = location / "strict-plan"
+    blocked = subprocess.run(
+        [binary, "plan", "Field recordings with a waveform timeline", "--export-dir", str(strict_export)],
+        env=env, capture_output=True, encoding="utf-8",
+    )
+    assert blocked.returncode != 0
+    denial = json.loads(blocked.stdout)
+    assert denial["status"] == "blocked" and "checkpoint" in denial["reason"].casefold(), denial
+    assert not strict_export.exists()
     plan = run("plan", "Field recordings with a waveform timeline",
-               "--section", "carousel=sample-swipe")
+               "--preview", "--section", "carousel=sample-swipe")
     assert plan["status"] == "ok" and plan["blueprint"]["selected"]["id"] == "sound-atlas"
+    assert plan["mode"] == "preview" and plan["build_allowed"] is False and "export" not in plan
+    preview_export = subprocess.run(
+        [binary, "plan", "Field recordings", "--preview", "--export-dir", str(strict_export)],
+        env=env, capture_output=True, encoding="utf-8",
+    )
+    assert preview_export.returncode != 0 and not strict_export.exists()
     assert plan["sections"][0]["selected"]["record"] == components[0]
     check_delivery(plan["blueprint"]["selected"], prompt, "build_specification")
     assert check_delivery(plan["sections"][0]["selected"], snapshot, "source_snapshot") == source
@@ -108,7 +124,7 @@ def test_cli(binary, location):
     inspection = changed["inspection"]
     assert inspection["status"] == "unavailable" and "preview" not in inspection
     assert "Original asset changed" in inspection["reason"]
-    print("Verified browse, exact delivery, source extraction, registry pointers and preview integrity.")
+    print("Verified strict blocking, preview plans, source extraction, registry pointers and media integrity.")
 
 
 if __name__ == "__main__":

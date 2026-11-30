@@ -21,6 +21,7 @@ pub fn install(lib: &Library, target: &Path, force: bool) -> io::Result<usize> {
         ));
     }
 
+    crate::design::install_library(target)?;
     fs::create_dir_all(target.join("cards"))?;
     for card in &lib.cards {
         fs::write(
@@ -31,7 +32,6 @@ pub fn install(lib: &Library, target: &Path, force: bool) -> io::Result<usize> {
     fs::write(target.join("NOTICE.md"), NOTICE)?;
 
     fs::write(target.join("LICENSE"), include_str!("../LICENSE"))?;
-    crate::design::install_library(target)?;
     let exe = std::env::current_exe()?.canonicalize()?;
     let bin_dir = target.join("bin");
     fs::create_dir_all(&bin_dir)?;

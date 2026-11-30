@@ -81,5 +81,7 @@ windows. Full-pool visual measurements are still pending. Benchmark queries,
 per-query results and rebuild logs are under the development worktree's
 ignored `.slop-cache` directory.
 
-The installed CLI test runs with a small fixture catalog and checks browsing,
-source retrieval and section plans. It requires no Hugging Face download.
+The installed CLI test checks that a build plan without a checkpoint exits
+with a blocker. It also exercises browsing, source records, and preview plans
+with a fixture catalog. The unit tests inject a deterministic encoder to check
+strict source selection without a Hugging Face download.

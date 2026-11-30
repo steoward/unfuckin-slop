@@ -2,17 +2,14 @@
 import argparse
 from itertools import zip_longest
 import json
-import os
 from pathlib import Path
 import re
 import sys
 from urllib.parse import urlsplit
-from uuid import uuid4
 
 import search_design_showcases as search
 from source_material import material_contract, full_evidence
 from delivery_packet import export_packet
-from semantic_index import DATA_DIR
 
 
 DEFAULT_SECTIONS = {
@@ -356,14 +353,38 @@ def main():
     parser.add_argument("--full", action="store_true")
     parser.add_argument("--local", action="store_true")
     parser.add_argument("--export-dir", type=Path, help="Export selected full material to a new private directory")
-    parser.add_argument("--no-export", action="store_true", help="Inspect a plan without writing its private material packet")
+    parser.add_argument("--no-export", action="store_true", help="Inspect a preview without writing a packet")
+    parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--scope", dest="mode_scope", choices=("page", "component"))
+    parser.add_argument("--palette", action="append", default=[])
+    parser.add_argument("--preview", action="store_true", help="Explore the catalog without authorizing a build")
     parser.add_argument("query", nargs="*")
     args = parser.parse_intermixed_args()
-    if args.no_export and (args.export_dir or args.operation != "plan"):
-        parser.error("--no-export is for plan and conflicts with --export-dir")
+    query = " ".join(args.query).strip()
+    if args.operation == "plan":
+        if not query:
+            parser.error("plan requires a brief")
+        if args.section and len({name.casefold() for name, _ in args.section}) != len(args.section):
+            parser.error("section names must be unique")
+        if not args.preview:
+            if any((args.pool, args.source, args.category, args.record, args.offset, args.no_export,
+                    args.full, args.local, args.limit is not None)):
+                parser.error("catalog search options require plan --preview or library")
+            from trained_plan import run
+            args.mode_scope = args.mode_scope or "page"
+            result = run(args, query)
+            print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+            return 0 if result["status"] == "ok" and result["build_allowed"] else 2
+    elif args.preview:
+        parser.error("--preview is for plan")
+    if args.preview and args.export_dir:
+        parser.error("plan --preview is for inspection; run a trained plan to create a build packet")
+    if any((args.checkpoint, args.mode_scope, args.palette)):
+        parser.error("--checkpoint, --scope and --palette are for trained plans")
+    if args.no_export and (args.export_dir or not args.preview):
+        parser.error("--no-export is for a preview and conflicts with --export-dir")
     if args.export_dir and args.operation == "library":
         args.full = True
-    query = " ".join(args.query).strip()
     if args.limit is None:
         args.limit = 3 if args.operation == "plan" else 20
     if args.offset < 0 or not 1 <= args.limit <= (10 if args.operation == "plan" else 100):
@@ -382,9 +403,8 @@ def main():
     if args.operation == "plan":
         if not query or any((args.pool, args.source, args.category, args.record, args.offset, args.reference)):
             parser.error("plan requires a brief and accepts --section, --limit, --local and --full")
-        if args.section and len({name.casefold() for name, _ in args.section}) != len(args.section):
-            parser.error("section names must be unique")
         result = build_plan(args, catalogs, query)
+        result.update(mode="preview", build_allowed=False)
     elif args.section or args.local:
         parser.error("--section and --local are for plan")
     elif args.record:
@@ -397,9 +417,6 @@ def main():
         result = {"status": "ok", "items": [entry(*by_id[record_id], full=True) for record_id in args.record]}
     else:
         result = browse(args, catalogs, query)
-    if args.operation == "plan" and not args.no_export and not args.export_dir and result["blueprint"]["selected"]:
-        root = Path(os.environ.get("UNFSLOP_DELIVERY_ROOT", DATA_DIR / ".deliveries"))
-        args.export_dir = root / uuid4().hex
     if args.export_dir:
         try:
             result["export"] = export_packet(result, args.export_dir)
@@ -409,4 +426,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

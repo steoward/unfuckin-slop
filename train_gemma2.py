@@ -13,7 +13,8 @@ import torch.nn.functional as F
 from peft import LoraConfig
 
 from semantic_index import (
-    DATA_DIR, canonical_rows, document_text, load_encoder, media_windows, payload_chunks,
+    DATA_DIR, MODEL_ID, OFFICIAL_MODEL_SHA256, REVISION, canonical_rows, document_text, load_encoder,
+    media_windows, model_key, payload_chunks,
 )
 from training_archive import (
     covered_records, record_export_key, reference_query, row_fingerprint, save_catalog_snapshot, training_signature,
@@ -27,12 +28,14 @@ def training_examples(rows, tokenizer, use_media, source_files):
         yield "text", row["id"], query, document_text(row), row["id"]
         body = row.get("full_prompt")
         if body:
-            for chunk in payload_chunks(tokenizer, body):
-                yield "text", row["id"], query, chunk, row["id"]
+            digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+            for offset, chunk in enumerate(payload_chunks(tokenizer, body)):
+                unit = f"{row['id']}:{digest}:{offset}"
+                yield "text", row["id"], query, chunk, (row["id"], "payload_chunks", unit)
         for file in source_files.get(row["id"], []):
             for offset, chunk in enumerate(payload_chunks(tokenizer, file["content"])):
                 unit = f"{row['id']}:{file['sha256']}:{offset}:{file['path']}"
-                yield "text", row["id"], query, chunk, (row["id"], unit)
+                yield "text", row["id"], query, chunk, (row["id"], "source_chunks", unit)
         if use_media:
             for asset in row.get("media", []):
                 for start, media in media_windows(asset):
@@ -80,9 +83,12 @@ def train_step(model, batch, kind, negative):
 def coverage_units(kind, batch, coverage):
     for _, _, _, unit in batch:
         if kind == "text":
-            coverage[kind].add(unit[0] if isinstance(unit, tuple) else unit)
             if isinstance(unit, tuple):
-                coverage["source_chunks"].add(unit[1])
+                record_id, field, chunk = unit
+                coverage[kind].add(record_id)
+                coverage[field].add(chunk)
+            else:
+                coverage[kind].add(unit)
         else:
             asset, window = unit
             coverage[kind].add(asset)
@@ -90,7 +96,7 @@ def coverage_units(kind, batch, coverage):
 
 
 def checkpoint(model, optimizer, output, step, counts, covered, signature, epoch, next_batch, *,
-               archive_rows, catalog_sha256, final=False):
+               archive_rows, catalog_sha256, base_model, final=False):
     folder = output / f"step-{step:08d}"
     if final and folder.exists():
         folder = folder.with_name(f"{folder.name}-final")
@@ -99,7 +105,7 @@ def checkpoint(model, optimizer, output, step, counts, covered, signature, epoch
     output.mkdir(parents=True, exist_ok=True)
     report = {"step": step, "examples": dict(counts), "training_signature": signature,
               "epoch": epoch, "next_batch": next_batch,
-              "covered": {kind: sorted(units) for kind, units in covered.items()}}
+              "covered": {kind: sorted(units) for kind, units in covered.items()}, **base_model}
     if archive_rows is not None:
         report["record_fingerprints"] = {record_id: archive_rows[record_id] for record_id in covered_records(covered)}
         report["catalog_sha256"] = catalog_sha256
@@ -162,6 +168,11 @@ def main():
         except (OSError, TypeError, ValueError, KeyError) as error:
             parser.error(str(error))
     signature = training_signature(rows, args.batch_size, use_media)
+    model_source = os.environ.get("UNFSLOP_MODEL") or MODEL_ID
+    base_model = {"base_model_key": model_key(adapter=False)}
+    local_weights = Path(model_source) / "model.safetensors"
+    if model_source == MODEL_ID or (local_weights.is_file() and sha256_file(local_weights) == OFFICIAL_MODEL_SHA256):
+        base_model["base_model_revision"] = REVISION
     if args.train_source:
         signature = hashlib.sha256(f"source-training-v1:{signature}:{','.join(archive_rows.values())}".encode()).hexdigest()
     step, start_epoch, resume_batch = 0, 0, 0
@@ -220,6 +231,8 @@ def main():
         for ordinal, (kind, batch) in enumerate(batches(ordered, tokenizer, use_media, args.batch_size, source_files)):
             coverage_units(kind, batch, expected)
             if epoch == start_epoch and ordinal < resume_batch:
+                # The matching legacy training signature proves these skipped batches ran.
+                coverage_units(kind, batch, covered)
                 continue
             positives = {item[0] for item in batch}
             # Cycle through decoys deterministically across restarts.
@@ -243,7 +256,7 @@ def main():
             stopping = args.steps is not None and step >= args.steps
             if stopping or step % args.save_every == 0:
                 checkpoint(model, optimizer, args.output, step, counts, covered, signature, epoch, ordinal + 1,
-                           archive_rows=archive_rows, catalog_sha256=catalog_sha256)
+                           archive_rows=archive_rows, catalog_sha256=catalog_sha256, base_model=base_model)
             if stopping:
                 return
     missing = {kind: len(units - covered[kind]) for kind, units in expected.items()
@@ -251,7 +264,7 @@ def main():
     if missing:
         raise RuntimeError(f"Training finished with missing corpus entries: {missing}")
     final = checkpoint(model, optimizer, args.output, step, counts, covered, signature, args.epochs, 0,
-                       archive_rows=archive_rows, catalog_sha256=catalog_sha256, final=True)
+                       archive_rows=archive_rows, catalog_sha256=catalog_sha256, base_model=base_model, final=True)
     print(f"Training complete: {final}; examples={dict(counts)}", flush=True)
 
 

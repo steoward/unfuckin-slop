@@ -1,5 +1,11 @@
 # Development handoff
 
+## Strict build gate
+
+`unfslop plan` runs EmbeddingGemma 2 with the chosen LoRA checkpoint and only considers verified original implementations with positive training coverage. Whole-page plans require an original entrypoint and trained source for every declared region. Use `--scope component` for an individual element and `--preview` to explore the wider catalog. Strict planning ranks the checkpoint directly.
+
+The installed skill selected the original Media Accordion and verified its file after integration. Chromium exercised its panels and loaded the original images at 1280×800 and 390×844. The same checkpoint blocked a whole-dashboard brief because it lacks complete page coverage.
+
 ## EmbeddingGemma 2 preview
 
 - Retrieval uses a pinned Google EmbeddingGemma 2 checkpoint. The index covers metadata, long prompt or code chunks, and visual windows from local media. Rebuild the indexes when switching model or adapter.
