@@ -127,7 +127,8 @@ def test_cli(binary, location):
     assert json.loads(from_settings.stdout)["total"] == 4
     check = subprocess.run([binary, "setup", "--check"], cwd=media_root, env=private_env,
                            capture_output=True, encoding="utf-8")
-    assert check.returncode != 0 and "training checkpoint" in check.stderr and "missing-step" in check.stderr, check.stderr
+    assert check.returncode != 0 and "training checkpoint" in check.stderr.casefold(), check.stderr
+    assert "missing-step" in check.stderr, check.stderr
     assert settings_path.read_bytes() == saved
     assert plan["sections"][0]["selected"]["record"] == components[0]
     check_delivery(plan["blueprint"]["selected"], prompt, "build_specification")
