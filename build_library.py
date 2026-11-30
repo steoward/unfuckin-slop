@@ -8,6 +8,7 @@ import sys
 from urllib.parse import urlsplit
 
 import search_design_showcases as search
+from semantic_index import canonical_rows
 from source_material import material_contract, full_evidence
 from delivery_packet import export_packet
 
@@ -393,12 +394,17 @@ def main():
         parser.error("source must belong to the requested pool")
 
     catalogs = {}
-    for pool, load in (("designs", search.load_data), ("components", search.load_components)):
+    for pool, catalog_pool in (("designs", "showcases"), ("components", "components")):
         if (not args.pool or args.pool == pool) and (
                 not args.source or args.source in search.REFERENCE_SOURCES[pool]):
-            catalogs[pool] = load()
-            if not catalogs[pool]:
-                parser.error(f"the {pool} catalog could not be loaded")
+            try:
+                rows = canonical_rows(catalog_pool)
+                if not isinstance(rows, list):
+                    raise ValueError("expected a list of records")
+            except (OSError, ValueError) as exc:
+                parser.error(f"cannot load the {pool} catalog ({exc}). Run unfslop setup --check "
+                             "or connect it with unfslop setup --checkpoint STEP --catalog DIRECTORY")
+            catalogs[pool] = rows
 
     if args.operation == "plan":
         if not query or any((args.pool, args.source, args.category, args.record, args.offset, args.reference)):

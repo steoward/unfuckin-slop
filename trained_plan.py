@@ -58,10 +58,11 @@ def verified_checkpoint(checkpoint):
     return rows, coverage, report, training
 
 
-def load_checkpoint_encoder(checkpoint):
-    """Load one pinned EmbeddingGemma 2 base and this verified LoRA, privately."""
+def verified_base(checkpoint, report=None):
+    """Resolve and check the base model bound to this checkpoint."""
     config = json.loads((checkpoint / "adapter_config.json").read_bytes())
-    report = json.loads((checkpoint / "coverage.json").read_bytes())
+    if report is None:
+        report = json.loads((checkpoint / "coverage.json").read_bytes())
     if not isinstance(config, dict) or config.get("peft_type") != "LORA":
         raise ValueError("The checkpoint adapter is not a LoRA")
     base = os.environ.get("UNFSLOP_MODEL") or semantic.MODEL_ID
@@ -80,6 +81,12 @@ def load_checkpoint_encoder(checkpoint):
                      and original_base != semantic.MODEL_ID and Path(base).resolve() == Path(original_base).resolve())
         if not same_base:
             raise ValueError("Configure the original EmbeddingGemma 2 model directory for this older checkpoint")
+    return base
+
+
+def load_checkpoint_encoder(checkpoint):
+    """Load one pinned EmbeddingGemma 2 base and this verified LoRA, privately."""
+    verified_base(checkpoint)
     model = semantic.load_encoder.__wrapped__(vision=False, adapter=False)
     if model[0].model.config.model_type != "embedding_gemma2":
         raise ValueError("The loaded base is not EmbeddingGemma 2")
@@ -302,7 +309,7 @@ def run(args, brief):
             raise ValueError(f"Export destination already exists: {destination}")
         location = getattr(args, "checkpoint", None) or os.environ.get("UNFSLOP_CHECKPOINT")
         if not location:
-            raise ValueError("Set UNFSLOP_CHECKPOINT or pass --checkpoint with a complete training checkpoint")
+            raise ValueError("Connect a full training checkpoint with unfslop setup --checkpoint STEP, or pass --checkpoint STEP")
         return build(args, brief, Path(location).resolve(), scope)
     except (OSError, ValueError, KeyError, TypeError, ImportError, RuntimeError) as exc:
         return {"status": "blocked", "build_allowed": False, "mode_scope": scope, "reason": str(exc)}

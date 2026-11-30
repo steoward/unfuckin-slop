@@ -44,6 +44,22 @@ pub fn run(args: &[String]) -> i32 {
         print_help();
         return 0;
     };
+    if command == "setup" {
+        if args.get(1).is_some_and(|arg| arg == "--help" || arg == "-h") {
+            print_help();
+            return 0;
+        }
+        return match design::setup(&args[1..]) {
+            Ok(status) => {
+                println!("{}", serde_json::to_string_pretty(&status).expect("JSON value"));
+                0
+            }
+            Err(error) => {
+                eprintln!("error: {error}");
+                2
+            }
+        };
+    }
     if matches!(command.as_str(), "extract" | "verify") {
         if args[1..].iter().any(|flag| flag == "--help" || flag == "-h") {
             print_help();
@@ -400,7 +416,7 @@ fn install_cmd(flags: Flags) -> i32 {
                 target.to_string_lossy().replace('\\', "/")
             );
             println!("binary copied to {}/bin", target.to_string_lossy().replace('\\', "/"));
-            println!("Build from a trained checkpoint with `unfslop plan \"<brief>\" --checkpoint DIRECTORY --export-dir NEW_DIRECTORY`.");
+            println!("Connect your private library with `unfslop setup --checkpoint DIRECTORY` or check an existing setup with `unfslop setup --check`.");
             0
         }
         Err(error) => {
@@ -541,6 +557,9 @@ fn print_help() {
         "unfuckin-slop · model-ranked UI library for coding agents
 
 USAGE
+  unfslop setup --checkpoint DIRECTORY [--catalog DIRECTORY] [--source-root DIRECTORY]
+                [--python EXECUTABLE] [--model DIRECTORY] [--media-root DIRECTORY] [--index-root DIRECTORY]
+  unfslop setup --check
   unfslop plan \"<brief>\" --export-dir NEW_DIRECTORY [--checkpoint DIRECTORY] [--scope page|component]
                [--section NAME=QUERY]... [--palette RECORD:--TOKEN=COLOR]...
   unfslop plan \"<brief>\" --preview

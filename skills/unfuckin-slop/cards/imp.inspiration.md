@@ -8,10 +8,22 @@ weight: 7
 
 # Trained UI library
 
-- `unfslop plan "<brief>" --export-dir NEW_PACKET` runs EmbeddingGemma 2 with the full matching training checkpoint. Set `UNFSLOP_CHECKPOINT`, `UNFSLOP_SOURCE_ROOT` for detached source, and `UNFSLOP_PYTHON` for your Python runtime. `UNFSLOP_MODEL` can point to the pinned local weights. A strict plan ranks checkpoint records directly; catalog indexes are optional.
+## Connect the private library
+
+Run `unfslop setup --check` if either `plan` or `library` reports missing inputs. For first-time setup, run these commands with the installed binary.
+
+```sh
+unfslop setup --checkpoint "BUNDLE/checkpoints/step-N" --python "PATH_TO_PYTHON"
+unfslop setup --check
+```
+
+Use the Python executable with the runtime dependencies installed. The step directory holds `coverage.json`, `adapter_config.json`, and `adapter_model.safetensors`. Copy the matching `checkpoints/training-archive/catalog.json`, the browse catalog (`catalog/showcases_meta.json` and `catalog/components_meta.json`), and `sources/` from the authorized bundle. Use `--catalog` and `--source-root` if those inputs are stored separately, and `--model` for a matching local base model. The public LoRA preview only supplies inference weights.
+
+## Retrieve material
+
+- `unfslop plan "<brief>" --export-dir NEW_PACKET` uses the saved checkpoint and ranks its records directly. Add `--scope component` for a component brief. Whole-page plans require trained page coverage. Catalog indexes are optional for strict planning.
 - `unfslop plan "<brief>" --preview`, `unfslop library`, and `unfslop design` are for inspection. Registry links, specifications, videos, and screenshots can identify a reference. A build needs a verified implementation and matching positive training coverage.
 - `unfslop extract --checkpoint DIRECTORY --require-source --record ID --export-dir NEW_PACKET` exports an already known record without inference. Use the strict plan for any UI build.
-- The inference-only public LoRA archive is for experimentation. Use a full checkpoint with `coverage.json`, the matching training archive and source files for the build gate.
 
 ## Verify the integration
 

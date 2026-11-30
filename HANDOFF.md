@@ -2,6 +2,8 @@
 
 ## Strict build gate
 
+`unfslop setup` connects the per-user runtime, private checkpoint, browse catalog and source roots. `unfslop setup --check` reports verified page and component coverage separately from browse counts. The strict gate runs the selected checkpoint at plan time.
+
 `unfslop plan` runs EmbeddingGemma 2 with the chosen LoRA checkpoint and only considers verified original implementations with positive training coverage. Whole-page plans require an original entrypoint and trained source for every declared region. Use `--scope component` for an individual element and `--preview` to explore the wider catalog. Strict planning ranks the checkpoint directly.
 
 The installed skill selected the original Media Accordion and verified its file after integration. Chromium exercised its panels and loaded the original images at 1280×800 and 390×844. The same checkpoint blocked a whole-dashboard brief because it lacks complete page coverage.

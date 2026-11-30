@@ -51,7 +51,9 @@ def test_cli(binary, location):
     ]
     for name, rows in (("showcases", designs), ("components", components)):
         (location / f"{name}_meta.json").write_text(json.dumps(rows), encoding="utf-8")
-    env = {**os.environ, "UNFSLOP_LIBRARY_DATA": str(location), "UNFSLOP_MEDIA_ROOT": str(media_root)}
+    settings_path = location / "config.json"
+    env = {**os.environ, "UNFSLOP_CONFIG": str(settings_path), "UNFSLOP_PYTHON": sys.executable,
+           "UNFSLOP_LIBRARY_DATA": str(location), "UNFSLOP_MEDIA_ROOT": str(media_root)}
     env.pop("UNFSLOP_CHECKPOINT", None)
 
     def run(*args):
@@ -112,6 +114,21 @@ def test_cli(binary, location):
         env=env, capture_output=True, encoding="utf-8",
     )
     assert preview_export.returncode != 0 and not strict_export.exists()
+    assert not settings_path.exists()
+    missing_step = location / "missing-step"
+    config = {"catalog": str(location), "media-root": str(media_root), "python": sys.executable,
+              "checkpoint": str(missing_step)}
+    settings_path.write_text(json.dumps(config), encoding="utf-8")
+    saved = settings_path.read_bytes()
+    private_env = {key: value for key, value in env.items()
+                   if key not in {"UNFSLOP_LIBRARY_DATA", "UNFSLOP_MEDIA_ROOT", "UNFSLOP_PYTHON"}}
+    from_settings = subprocess.run([binary, "library", "--limit", "2"], cwd=media_root, env=private_env,
+                                   check=True, capture_output=True, encoding="utf-8")
+    assert json.loads(from_settings.stdout)["total"] == 4
+    check = subprocess.run([binary, "setup", "--check"], cwd=media_root, env=private_env,
+                           capture_output=True, encoding="utf-8")
+    assert check.returncode != 0 and "training checkpoint" in check.stderr and "missing-step" in check.stderr, check.stderr
+    assert settings_path.read_bytes() == saved
     assert plan["sections"][0]["selected"]["record"] == components[0]
     check_delivery(plan["blueprint"]["selected"], prompt, "build_specification")
     assert check_delivery(plan["sections"][0]["selected"], snapshot, "source_snapshot") == source

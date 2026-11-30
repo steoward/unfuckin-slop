@@ -213,7 +213,7 @@ def extract(args):
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--checkpoint", required=True, type=Path)
+    parser.add_argument("--checkpoint", default=os.environ.get("UNFSLOP_CHECKPOINT"), type=Path)
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--record", action="append", default=[])
     selection.add_argument("--all", action="store_true")
@@ -225,6 +225,8 @@ def main():
     parser.add_argument("--legacy-limit", type=int)
     parser.add_argument("--legacy-text-only", action="store_true")
     args = parser.parse_args()
+    if args.checkpoint is None:
+        parser.error("Connect a full training checkpoint with unfslop setup --checkpoint STEP, or pass --checkpoint STEP")
     if bool(args.all or args.record) != bool(args.export_dir):
         parser.error("To export, use --all or --record with --export-dir. Omit them to list training coverage.")
     if args.require_source and not args.export_dir:

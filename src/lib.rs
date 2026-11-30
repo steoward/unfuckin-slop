@@ -13,6 +13,7 @@ pub mod install;
 pub mod lint;
 pub mod pack;
 pub mod render;
+mod settings;
 
 pub fn run(args: &[String]) -> i32 {
     cli::run(args)
