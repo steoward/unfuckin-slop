@@ -21,7 +21,7 @@ from visual_annotations import annotation_text, window_annotation
 
 META_PATH = DATA_DIR / "showcases_meta.json"
 COMPONENTS_META_PATH = DATA_DIR / "components_meta.json"
-SEMANTIC_WEIGHT = 0.7
+SEMANTIC_WEIGHT = 0.92
 LEXICAL_MINIMUM = 0.05
 
 
@@ -219,7 +219,8 @@ def _fuse_payload_ranks(query, items, metadata_scores):
 def rank_catalog(query, limit, records, load_semantic, *, components=False,
                  filter_3d=False, filter_liquid_glass=False, category_filter=None,
                  source_filter=None, diagnostics=None, candidate_ids=None, query_vector=None,
-                 allow_broad=False, visual_only=False, include_visual=True, payload_fallback=False):
+                 allow_broad=False, visual_only=False, include_visual=True, payload_fallback=False,
+                 has_visual_query=False):
     """Keep original row positions for vector lookup when filtering."""
     indexed = [(i, item) for i, item in enumerate(records)
                if (candidate_ids is None or item["id"] in candidate_ids)
@@ -297,9 +298,14 @@ def rank_catalog(query, limit, records, load_semantic, *, components=False,
                 return True
 
             semantic, visual = embeddings.rank(indices, vector, asset_available=asset_available)
+            if hasattr(embeddings, "rank_text_blended"):
+                semantic = embeddings.rank_text_blended(indices, vector)
         else:
-            semantic, visual = embeddings.rank_text(indices, vector), {}
+            semantic, visual = (embeddings.rank_text_blended(indices, vector)
+                                if hasattr(embeddings, "rank_text_blended")
+                                else embeddings.rank_text(indices, vector)), {}
         text_score = _minmax(semantic)
+        vis_vals = np.full(len(indices), np.nan, dtype=np.float32)
         for position, row_index in enumerate(indices):
             if row_index not in visual:
                 continue
@@ -307,11 +313,22 @@ def rank_catalog(query, limit, records, load_semantic, *, components=False,
             asset = records[row_index]["media"][asset_index]
             try:
                 visual_hits[row_index] = pack_visual(asset, time, round(score, 4))
+                vis_vals[position] = score
             except OSError:
                 continue
-            # A common cosine scale preserves comparable evidence for text-only results.
-            semantic[position] = 0.45 * semantic[position] + 0.55 * score
-        semantic = _minmax(semantic) if visual_hits else text_score
+        if visual_hits:
+            valid = vis_vals[np.isfinite(vis_vals)]
+            vlo, vhi = float(np.min(valid)), float(np.max(valid))
+            if has_visual_query:
+                vnorm = np.where(np.isfinite(vis_vals), (vis_vals - vlo) / max(vhi - vlo, 1e-9), text_score * 0.5)
+                semantic = _minmax(0.45 * text_score + 0.55 * vnorm)
+            else:
+                # Normalize visual alignment so media-rich records gain tie-break lift on text queries
+                # without suffering a raw cross-modal cosine penalty against text-only entries.
+                vboost = np.where(np.isfinite(vis_vals), (vis_vals - vlo) / max(vhi - vlo, 1e-9), 0.0)
+                semantic = _minmax(text_score + 0.08 * vboost)
+        else:
+            semantic = text_score
         scores = (1.0 - SEMANTIC_WEIGHT) * _minmax(scores) + SEMANTIC_WEIGHT * semantic
         if visual_only:
             # Image queries must rank actual indexed pixels, never lexical-only

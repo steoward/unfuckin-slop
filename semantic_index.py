@@ -136,6 +136,16 @@ class Index(NamedTuple):
             text = np.maximum(text, best_chunks[indices])
         return text
 
+    def rank_text_blended(self, indices, vector, *, meta_weight=0.55):
+        """Combine whole-record metadata fit with best payload chunk fit."""
+        text = self.text[indices] @ vector
+        if self.chunks is not None and self.chunks.size:
+            best_chunks = np.full(len(self.text), -np.inf, dtype=text.dtype)
+            np.maximum.at(best_chunks, self.chunk_owners, self.chunks @ vector)
+            chunk = best_chunks[indices]
+            return np.where(np.isfinite(chunk), meta_weight * text + (1.0 - meta_weight) * np.maximum(chunk, text * 0.5), text)
+        return text
+
     def rank(self, indices, vector, *, asset_available=None):
         text = self.rank_text(indices, vector)
         best = {}

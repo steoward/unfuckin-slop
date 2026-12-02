@@ -1,6 +1,6 @@
 # Unfuckin-Slop
 
-Use EmbeddingGemma 2 to find UI elements for different parts of a build. Compose an app from verified sources, or reproduce a specific original recorded in a training checkpoint.
+Use EmbeddingGemma 2 to retrieve governing whole-page Design Systems and verified UI components from your design catalog, export verified specifications and source bundles, and audit rendered websites in headless Chromium.
 
 ## Install and connect your library
 
@@ -13,11 +13,23 @@ unfslop setup --catalog DIRECTORY --python EXECUTABLE
 unfslop setup --check
 ```
 
-Use `--force` to reinstall. If the binary is outside `PATH`, run it from the installed skill’s `bin/` directory. In Windows PowerShell the command starts with `& "$env:USERPROFILE\.agents\skills\unfuckin-slop\bin\unfslop.exe"`.
+Use `--force` to reinstall. If the binary is outside `PATH`, run it from the installed skill’s `bin/` directory. In Windows PowerShell the command starts with `& "$env:USERPROFILE\.agents\skills\unfuckin-slop\bin\unfslop.exe"` (or `--agent antigravity` for `~/.gemini/antigravity/skills/unfuckin-slop`).
 
 The private catalog contains `showcases_meta.json` and `components_meta.json`. Keep its `sources/` and `prompts/` where the records expect them. Setup saves local defaults for the same OS user. `--model` chooses a pinned local model copy, `--media-root` and `--index-root` connect optional media and indexes. `UNFSLOP_CONFIG` selects another private configuration.
 
-## Build from multiple sources
+## Whole-page design & composition
+
+Run whole-page autonomous composition from any ordinary product brief without supplying design references manually:
+
+```sh
+unfslop compose "Specialty single-origin coffee roastery" --export-dir NEW_PACKET
+```
+
+In autonomous whole-page mode:
+
+1. **Principal Design System selection** ([`compose_plan.py`](compose_plan.py) + [`design_system.py`](design_system.py)) filters out mobile-only mockups, social cards, and promo-video stubs unless requested, ranks architectural desktop foundations, and exports `design_contract.json`, `principal/<id>/payload.txt`, `principal/<id>/code_blocks/*`, and `principal/<id>/reference/*` visual evidence.
+2. **Compatibility-scored component retrieval** scores verified reusable components (`skiper-ui.com` snapshots and verified `source_bundle` records) against the Principal Design System's stack, theme polarity, motion mechanics, and section cues while demoting bare form primitives on showcase pages.
+3. **Explicit slot mode** (`--section NAME=QUERY` and `--pick NAME=ID`) remains supported alongside `--blueprint ID` and `--palette 'ID:--token=#color'` scoped CSS overlays:
 
 ```sh
 unfslop compose "Reading app" --section "library=cover grid" --section "editor=multiline writing field"
@@ -25,9 +37,24 @@ unfslop compose "Reading app" --section "library=cover grid" --section "editor=m
 unfslop verify NEW_PACKET/manifest.json receipt.json PROJECT
 ```
 
-Review each role's verified originals and reference suggestions. Pick an original by ID after inspecting it. A partial export still contains the selected files and lists `uncovered_slots`. Integrate the originals and author the requested project-specific UI and behavior wherever source reuse does not fit.
+4. **Headless browser audit & linting** ([`site_audit.py`](site_audit.py)) renders the built website in headless Chromium/Chrome/Edge at `1440x900` desktop and `390x844` mobile, captures screenshots, and checks horizontal overflow, broken images/videos, collapsed canvases, webfont loading, runtime console/network errors, and theme polarity against `design_contract.json`:
 
-The [catalog guide](skills/unfuckin-slop/cards/imp.inspiration.md) shows the receipt format. The verifier checks the selected source bytes, assets and declared dependencies. Test the assembled interface and product behavior independently. For a declared color token, `--palette 'ID:--token=#3478f6'` exports a separate overlay.
+```sh
+unfslop audit SITE_DIR_OR_URL --contract NEW_PACKET/design_contract.json --out-dir AUDIT_DIR
+unfslop lint PROJECT
+```
+
+The [catalog guide](skills/unfuckin-slop/cards/imp.inspiration.md) documents provenance tiers and receipt verification.
+
+## Retrieval & evaluation
+
+Measured over the full 979-showcase catalog (`motionsites.ai` + `pixlpin.com`) with pinned base `google/embeddinggemma-2` (excluding declared LoRA training records on held-out runs):
+
+- **70-query showcase benchmark (`eval/benchmark.json`)**: `current` (semantic + visual) achieves **P@1 0.9857**, **R@5 0.9583**, **MRR 0.9886** (test split P@1 **1.0000**, MRR **1.0000**) vs `lexical` P@1 0.9286, MRR 0.9524.
+- **15-query independent leak-free holdout**: `hybrid-text` / `current` achieve **P@1 0.7333** (test **0.70**), **MRR 0.7694 / 0.7652** (with `gemma2` at **R@5 0.8667**) vs `lexical` P@1 0.1333, MRR 0.1842.
+- **3-query independent visual holdout (unseen screenshots)**: multimodal `current` / `gemma2` achieve **P@1 0.6667**, **R@5 1.0000**, **MRR 0.8333**, **nDCG@5 0.8770** vs `lexical` P@1 0.00, MRR 0.1726.
+
+See [`eval/README.md`](eval/README.md) for benchmark rules and evaluation scripts.
 
 ## Reproduce a specific trained original
 

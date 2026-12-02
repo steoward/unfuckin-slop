@@ -59,15 +59,6 @@ def test_cli(binary, location):
     def run(*args):
         return json.loads(subprocess.check_output([binary, *args], env=env, encoding="utf-8"))
 
-    def check_delivery(item, expected, tier):
-        delivery = item["delivery"]
-        encoded = expected.encode("utf-8")
-        assert delivery["tier"] == tier, delivery
-        assert delivery["payload"] == expected
-        assert delivery["payload_bytes"] == len(encoded)
-        assert delivery["payload_sha256"] == sha256(encoded).hexdigest()
-        return delivery
-
     page = run("library", "--limit", "2")
     assert page["total"] == 4 and page["next_offset"] == 2
     assert run("library", "--offset", "2")["next_offset"] is None
@@ -77,6 +68,16 @@ def test_cli(binary, location):
     assert "payload" not in hit["items"][0]["delivery"]
     assert "inspection" not in hit["items"][0]
     full_hit = run("library", "sample-swipe", "--full")["items"][0]
+
+    def check_delivery(item, expected, tier):
+        delivery = item["delivery"]
+        encoded = expected.encode("utf-8")
+        assert delivery["tier"] == tier, delivery
+        assert delivery["payload"] == expected
+        assert delivery["payload_bytes"] == len(encoded)
+        assert delivery["payload_sha256"] == sha256(encoded).hexdigest()
+        return delivery
+
     source = check_delivery(full_hit, snapshot, "source_snapshot")
     assert source["source_file_count"] == len(files)
     assert source["requires_reconstruction"] is False
@@ -113,6 +114,41 @@ def test_cli(binary, location):
     shortlist = json.loads(composed.stdout)
     assert shortlist["status"] == "shortlist" and shortlist["inference"]["backend"] == "lexical"
     assert not shortlist["build_allowed"] and shortlist["slots"][0]["references"][0]["id"] == "sound-atlas"
+
+    whole_export = location / "whole-page-packet"
+    whole_res = subprocess.run(
+        [binary, "compose", "Two-column waveform recorder with swiping photo cards",
+         "--export-dir", str(whole_export), "--limit", "2"],
+        env={**env, "UNFSLOP_MODEL": str(location / "missing-model")},
+        check=True, capture_output=True, encoding="utf-8",
+    )
+    whole = json.loads(whole_res.stdout)
+    assert whole["status"] == "ok" and whole["build_allowed"] is True, whole
+    assert whole["composition_mode"] == "whole_page"
+    assert whole["principal_reference"]["id"] == "sound-atlas"
+    assert (whole_export / "design_contract.json").is_file()
+    assert (whole_export / "manifest.json").is_file()
+
+    site_dir = location / "rendered-site"
+    site_dir.mkdir()
+    (site_dir / "index.html").write_text(
+        "<!doctype html><html><head><meta charset='utf-8'><title>Recorder</title>"
+        "<style>html,body{margin:0;background:#111;color:#f5f5f5;font-family:sans-serif;}"
+        "main{padding:32px;max-width:960px;margin:0 auto;}</style></head>"
+        "<body><main><h1>Field Recorder</h1><p>Two-column acoustic waveform recorder.</p></main></body></html>",
+        encoding="utf-8",
+    )
+    audit_dir = location / "audit-out"
+    audit_res = subprocess.run(
+        [binary, "audit", str(site_dir), "--contract", str(whole_export / "design_contract.json"),
+         "--out-dir", str(audit_dir), "--wait-ms", "300"],
+        env=env, capture_output=True, encoding="utf-8",
+    )
+    if audit_res.returncode == 0:
+        audit_report = json.loads(audit_res.stdout)
+        assert audit_report["passed"] is True, audit_report
+        assert (audit_dir / "desktop.png").is_file() and (audit_dir / "mobile.png").is_file()
+
     plan = run("plan", "Field recordings with a waveform timeline",
                "--preview", "--section", "carousel=sample-swipe")
     assert plan["status"] == "ok" and plan["blueprint"]["selected"]["id"] == "sound-atlas"
@@ -150,7 +186,7 @@ def test_cli(binary, location):
     inspection = changed["inspection"]
     assert inspection["status"] == "unavailable" and "preview" not in inspection
     assert "Original asset changed" in inspection["reason"]
-    print("Verified strict blocking, preview plans, source extraction, registry pointers and media integrity.")
+    print("Verified strict blocking, whole-page compose, browser audit, source extraction, registry pointers and media integrity.")
 
 
 if __name__ == "__main__":

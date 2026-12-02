@@ -86,6 +86,96 @@ def dependency_list(value):
     raise ValueError("Declared dependencies must be a list or comma-separated package names")
 
 
+def _export_principal(staging, principal):
+    """Export the governing whole-page Design System & provenance materials cleanly."""
+    principal_id = str(safe_relative(principal["id"]))
+    if "/" in principal_id:
+        raise ValueError("Principal ID must be a single path segment")
+    root = staging / "principal" / principal_id
+    root.mkdir(parents=True, exist_ok=True)
+    exported_files = []
+    targets = set()
+
+    def write_checked(target, content, checksum, role):
+        relative = safe_relative(target)
+        key = str(relative).casefold()
+        if key in targets:
+            raise ValueError(f"Repeated export target: {target}")
+        targets.add(key)
+        if hashlib.sha256(content).hexdigest() != checksum:
+            raise ValueError(f"Principal source changed: {target}")
+        path = root.joinpath(*relative.parts)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        exported_files.append({"path": f"principal/{principal_id}/{relative.as_posix()}",
+                               "sha256": checksum, "bytes": len(content), "role": role})
+
+    design_system = principal.get("design_system") or {}
+    contract_bytes = json.dumps(design_system, ensure_ascii=False, indent=2).encode("utf-8")
+    contract_sha = hashlib.sha256(contract_bytes).hexdigest()
+    write_checked("design_contract.json", contract_bytes, contract_sha, "design_contract")
+    (staging / "design_contract.json").write_bytes(contract_bytes)
+
+    delivery = principal.get("delivery") or {}
+    if delivery.get("payload") is not None:
+        write_checked("payload.txt", delivery["payload"].encode("utf-8"),
+                      delivery["payload_sha256"], "specification_payload")
+    for file in delivery.get("files", []):
+        write_checked("source/" + file["path"], file["content"].encode("utf-8"),
+                      file["sha256"], "source")
+    for asset in delivery.get("assets", []):
+        write_checked("source/" + asset["path"], Path(asset["original_path"]).read_bytes(),
+                      asset["sha256"], "source_asset")
+    ext_map = {"tsx": "tsx", "jsx": "jsx", "ts": "ts", "js": "js", "css": "css", "html": "html", "glsl": "glsl"}
+    for idx, block in enumerate(principal.get("code_blocks") or []):
+        lang = str(block.get("lang") or "txt").lower()
+        ext = ext_map.get(lang, "txt")
+        code_bytes = (block.get("content") or "").encode("utf-8")
+        checksum = block.get("sha256") or hashlib.sha256(code_bytes).hexdigest()
+        write_checked(f"code_blocks/block_{idx:02d}.{ext}", code_bytes, checksum, "specification_code_block")
+
+    missing_media = []
+    for asset in (principal.get("record") or {}).get("media") or []:
+        target = None
+        try:
+            original = verified_media_path(asset)
+            target = root / "reference" / safe_relative(asset["path"])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(original, target)
+            if sha256_file(target) != asset["sha256"]:
+                raise ValueError("Media changed during copy")
+            exported_files.append({
+                "path": f"principal/{principal_id}/reference/{safe_relative(asset['path']).as_posix()}",
+                "sha256": asset["sha256"], "bytes": target.stat().st_size, "role": "reference_only",
+            })
+        except (OSError, ValueError) as exc:
+            missing_media.append({"path": asset.get("path"), "reason": str(exc)})
+            if target is not None and target.is_relative_to(root) and target.is_file():
+                target.unlink()
+
+    if preview := (principal.get("inspection") or {}).get("preview"):
+        src_preview = Path(preview["path"])
+        if src_preview.is_file():
+            preview_bytes = src_preview.read_bytes()
+            write_checked(f"reference/{src_preview.name}", preview_bytes,
+                          hashlib.sha256(preview_bytes).hexdigest(), "visual_evidence_preview")
+
+    return {
+        "id": principal_id,
+        "title": principal.get("title"),
+        "source": principal.get("source"),
+        "url": principal.get("url"),
+        "score": principal.get("score"),
+        "tier": delivery.get("tier"),
+        "provenance_tier": design_system.get("provenance_tier"),
+        "requires_reconstruction": delivery.get("requires_reconstruction", True),
+        "design_contract_path": "design_contract.json",
+        "design_system": design_system,
+        "files": exported_files,
+        "missing_media": missing_media,
+    }
+
+
 def export_packet(packet, destination):
     """No execution, network access or overwriting. Export only verified bytes."""
     destination = Path(destination).resolve()
@@ -93,6 +183,7 @@ def export_packet(packet, destination):
         raise FileExistsError(f"Export destination already exists: {destination}")
     destination.parent.mkdir(parents=True, exist_ok=True)
     composed_slots = None
+    principal = packet.get("principal")
     if "composition_slots" in packet:
         composed_slots = composed_selection(packet)
         entries = packet["items"]
@@ -104,7 +195,7 @@ def export_packet(packet, destination):
         if "blueprint" in packet:
             entries = [slot["selected"] for slot in [packet["blueprint"], *packet["sections"]]
                        if slot.get("selected") and not slot.get("uses_blueprint")]
-    if not entries:
+    if not entries and not principal:
         raise ValueError("No selected references to export")
     records = []
     with TemporaryDirectory(prefix=".delivery-", dir=destination.parent) as temp:
@@ -197,6 +288,8 @@ def export_packet(packet, destination):
         manifest = {"version": 1, "query": packet.get("query", packet.get("brief")),
                     "backends": packet.get("backends"), "records": records,
                     "complete_build_verified": False}
+        if principal is not None:
+            manifest["principal_reference"] = _export_principal(staging, principal)
         if composed_slots is not None:
             manifest["composition_slots"] = composed_slots
             manifest["inference"] = packet["inference"]

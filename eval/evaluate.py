@@ -47,7 +47,8 @@ def evaluate(system, meta, queries, pool, index, vectors, reference_vectors):
         hits = catalog.rank_catalog(case["query"], len(meta), meta, lambda: backend,
                                     components=pool == "components", allow_broad=True,
                                     query_vector=vector, visual_only=system == "visual",
-                                    include_visual=system != "hybrid-text", payload_fallback=system == "lexical-payload")
+                                    include_visual=system != "hybrid-text", payload_fallback=system == "lexical-payload",
+                                    has_visual_query=system in {"current", "visual"} and case["id"] in reference_vectors)
         orders.append([positions[row["id"]] for row in hits])
     cases = [{"id": case["id"], "split": case["split"],
               "query_input": "text_and_image" if system in {"current", "visual"}

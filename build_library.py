@@ -7,6 +7,7 @@ import re
 import sys
 from urllib.parse import urlsplit
 
+import design_system
 import search_design_showcases as search
 from semantic_index import canonical_rows
 from source_material import material_contract, full_evidence
@@ -210,14 +211,18 @@ def matches_role(row, pattern):
 
 
 def build_plan(args, catalogs, brief):
+    wants_mobile = design_system.query_requests_mobile(brief)
     designs = [row for row in catalogs["designs"] if row.get("full_prompt") or row.get("media") or row.get("source_bundle")]
     components = catalogs["components"]
     if args.local:
         designs = [row for row in designs if row.get("full_prompt") or row.get("source_bundle")]
         components = [row for row in components if row.get("source_bundle") or (row["source_site"] == "skiper-ui.com" and row.get("full_prompt"))]
-    foundation = [row for row in designs if (row.get("type") or "").casefold() in
+    foundation = [row for row in designs if ((row.get("type") or "").casefold() in
                   {"hero", "landing", "landing-page", "3d website", "dashboard", "mobile", "showcase"}
-                  or (row.get("source_bundle") or {}).get("composition")]
+                  or (row.get("source_bundle") or {}).get("composition"))
+                  and (wants_mobile or design_system.extract_design_system(row)["viewport_scope"] != "mobile_screen")]
+    if not foundation:
+        foundation = [row for row in designs if wants_mobile or design_system.extract_design_system(row)["viewport_scope"] != "mobile_screen"] or designs
     # Do not assemble a generic five-section landing page around every brief.
     # The retrieved blueprint owns composition; supplementary slots are explicit.
     sections = args.section or [("hero", DEFAULT_SECTIONS["hero"])]
@@ -238,11 +243,11 @@ def build_plan(args, catalogs, brief):
             "alternatives": [entry(row, pool, full=args.full) for row, pool in options[1:args.limit]],
         }
 
-    pinned = search.exact_references(brief, designs)
+    pinned = search.exact_references(getattr(args, "blueprint", None) or brief, designs)
     page_pool = "designs"
     if not pinned:
         component_pages = [row for row in components if (row.get("source_bundle") or {}).get("composition")]
-        if pinned := search.exact_references(brief, component_pages):
+        if pinned := search.exact_references(getattr(args, "blueprint", None) or brief, component_pages):
             page_pool = "components"
     anchors, backend = select(brief, page_pool, catalogs[page_pool], pinned or foundation, args.limit,
                               query_vector=vectors.get(brief), payload_fallback=True)
@@ -352,6 +357,7 @@ def main():
     parser.add_argument("--limit", type=int)
     parser.add_argument("--section", action="append", type=section_spec)
     parser.add_argument("--pick", action="append", default=[])
+    parser.add_argument("--blueprint", help="Pin a governing Principal Design System ID or URL")
     parser.add_argument("--full", action="store_true")
     parser.add_argument("--local", action="store_true")
     parser.add_argument("--export-dir", type=Path, help="Export selected full material to a new private directory")
@@ -370,7 +376,7 @@ def main():
             parser.error("section names must be unique")
         if not args.preview:
             if any((args.pool, args.source, args.category, args.record, args.offset, args.no_export,
-                    args.full, args.local, args.limit is not None)):
+                    args.full, args.local, args.limit is not None, args.blueprint)):
                 parser.error("catalog search options require plan --preview or library")
             from trained_plan import run
             args.mode_scope = args.mode_scope or "page"
@@ -394,9 +400,9 @@ def main():
         args.limit = 20 if args.operation == "library" else 3
     if args.offset < 0 or not 1 <= args.limit <= (100 if args.operation == "library" else 10):
         parser.error("offset must be nonnegative and limit must be 1–10 for plan and compose or 1–100 for library")
-    if args.operation == "compose" and (not query or not args.section
+    if args.operation == "compose" and (not (query or args.blueprint)
             or any((args.pool, args.source, args.category, args.record, args.offset, args.reference, args.full, args.local))):
-        parser.error("compose needs a brief and one or more --section NAME=QUERY arguments")
+        parser.error("compose needs a brief (or --blueprint ID) and optional --section NAME=QUERY arguments")
     if args.source and args.pool and args.source not in search.REFERENCE_SOURCES[args.pool]:
         parser.error("source must belong to the requested pool")
 

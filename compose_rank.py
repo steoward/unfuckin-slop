@@ -3,22 +3,65 @@
 from functools import cache
 import os
 from pathlib import Path
+import re
 
 import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
 
 import semantic_index as semantic
 from source_bundle import sha256_file
 
+_GENERIC_BOOST_STOPWORDS = frozenset({
+    "creative", "landing", "hero", "showcase", "portfolio", "homepage", "website",
+    "web", "site", "page", "app", "application", "ui", "ux", "design", "build",
+    "modern", "cool", "best", "great", "stunning", "brand", "product", "interactive",
+    "company", "platform", "experience", "system", "components", "component",
+    "dark", "light", "mode", "precision", "specialty", "custom", "luxury",
+    "flagship", "animated", "clean", "minimal", "minimalist", "section", "layout",
+    "responsive",
+})
+
+
+def _minmax(values):
+    arr = np.asarray(values, dtype=np.float32)
+    if arr.size == 0:
+        return arr
+    lo, hi = float(np.min(arr)), float(np.max(arr))
+    if hi - lo <= 1e-9:
+        return np.zeros_like(arr)
+    return (arr - lo) / (hi - lo)
+
 
 def lexical_scores(rows, queries):
-    documents = [f"{row['title']} {semantic.document_text(row)}" for row in rows]
+    titles = [str(row.get("title") or "") for row in rows]
+    documents = [f"{title} {semantic.document_text(row)}" for title, row in zip(titles, rows)]
     try:
         vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2))
         index = vectorizer.fit_transform(documents)
+        base = (index @ vectorizer.transform(queries).T).toarray()
     except ValueError:
-        return np.zeros((len(rows), len(queries)))
-    return (index @ vectorizer.transform(queries).T).toarray()
+        base = np.zeros((len(rows), len(queries)), dtype=np.float32)
+
+    lower_fields = [
+        (
+            title.lower(),
+            str(row.get("category") or "").lower(),
+            f"{row.get('description') or ''} {row.get('id', '').replace('-', ' ')}".lower(),
+        )
+        for title, row in zip(titles, rows)
+    ]
+    boosts = np.zeros_like(base, dtype=np.float32)
+    for col_idx, query in enumerate(queries):
+        terms = set(re.findall(r"\b\w{2,}\b", str(query).lower())) - ENGLISH_STOP_WORDS - _GENERIC_BOOST_STOPWORDS
+        if not terms:
+            continue
+        for row_idx, (title_l, cat_l, desc_l) in enumerate(lower_fields):
+            boost = 0.0
+            for weight, field in ((0.35, title_l), (0.20, cat_l), (0.12, desc_l)):
+                if field:
+                    boost += weight * len(terms.intersection(re.findall(r"\b\w{2,}\b", field)))
+            boosts[row_idx, col_idx] = boost
+    return np.asarray(base, dtype=np.float32) + boosts
 
 
 def pinned_base():
@@ -65,7 +108,8 @@ def semantic_scores(pool, records, queries, limit):
     indexed_scores = np.empty((0, len(queries)), dtype=np.float32)
     if indexed:
         indices = [positions[row["id"]] for row in indexed]
-        indexed_scores = np.column_stack([index.rank_text(indices, vector) for vector in vectors])
+        rank_fn = index.rank_text_blended if hasattr(index, "rank_text_blended") else index.rank_text
+        indexed_scores = np.column_stack([rank_fn(indices, vector) for vector in vectors])
     if not candidates:
         return indexed, indexed_scores, False
 
@@ -89,26 +133,48 @@ def rank_slots(catalogs, queries, limit):
     for pool, records in catalogs.items():
         if not records:
             continue
+        lex_matrix = lexical_scores(records, queries)
+        lex_by_id = {row["id"]: lex_matrix[i] for i, row in enumerate(records)}
         try:
             candidates, scores, narrowed = semantic_scores(pool, records, queries, limit)
             if scores.shape != (len(candidates), len(queries)) or not np.isfinite(scores).all():
                 raise ValueError("Invalid similarity scores")
             backend = "gemma2_rerank" if narrowed else "gemma2_base"
         except (ImportError, OSError, ValueError, KeyError, TypeError, RuntimeError):
-            candidates, scores = records, lexical_scores(records, queries)
+            candidates, scores = records, lex_matrix
             backend = "lexical"
         backends.add(backend)
-        for slot, scores_for_slot in zip(ranked, scores.T):
-            # Semantic cosine and lexical overlap have different scales.
-            slot.extend((row, pool, float(score), backend != "lexical")
-                        for row, score in zip(candidates, scores_for_slot)
-                        if backend != "lexical" or score > 0)
-    for candidates in ranked:
-        candidates.sort(key=lambda item: (not item[3], -item[2], item[0]["id"]))
+        for q_idx, (slot, scores_for_slot) in enumerate(zip(ranked, scores.T)):
+            is_sem = backend != "lexical"
+            for row, score in zip(candidates, scores_for_slot):
+                lex_val = float(lex_by_id[row["id"]][q_idx])
+                if is_sem or score > 0:
+                    slot.append((row, pool, float(score), lex_val, is_sem))
+
+    final_ranked = []
+    for slot in ranked:
+        sem_entries = [item for item in slot if item[4]]
+        if len(sem_entries) > 1:
+            sem_norm = _minmax([item[2] for item in sem_entries])
+            lex_norm = _minmax([item[3] for item in sem_entries])
+            has_lex = bool(np.any(lex_norm > 0))
+            rescored_sem = []
+            for item, sn, ln in zip(sem_entries, sem_norm, lex_norm):
+                row, pool, raw_sem, _, _ = item
+                blended = float(0.88 * sn + 0.12 * ln) if has_lex else float(sn)
+                rescored_sem.append((row, pool, blended, True, raw_sem))
+            lex_only = [(item[0], item[1], item[2], False, 0.0) for item in slot if not item[4]]
+            combined = rescored_sem + lex_only
+            combined.sort(key=lambda item: (not item[3], -item[2], -item[4], item[0]["id"]))
+            final_ranked.append([item[:3] for item in combined[:limit]])
+        else:
+            slot.sort(key=lambda item: (not item[4], -item[2], item[0]["id"]))
+            final_ranked.append([item[:3] for item in slot[:limit]])
+
     if backends == {"lexical"} or not backends:
         backend = "lexical"
     elif "lexical" in backends:
         backend = "gemma2_with_lexical"
     else:
         backend = "gemma2_rerank" if "gemma2_rerank" in backends else "gemma2_base"
-    return backend, [[item[:3] for item in candidates[:limit]] for candidates in ranked]
+    return backend, final_ranked

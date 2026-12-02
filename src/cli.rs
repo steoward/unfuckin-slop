@@ -25,6 +25,7 @@ struct Flags {
     no_export: bool,
     checkpoint: Option<String>,
     scope: Option<String>,
+    blueprint: Option<String>,
     palette: Vec<String>,
     preview: bool,
     offset: Option<usize>,
@@ -61,21 +62,27 @@ pub fn run(args: &[String]) -> i32 {
             }
         };
     }
-    if matches!(command.as_str(), "extract" | "verify") {
-        if args[1..].iter().any(|flag| flag == "--help" || flag == "-h") {
+    if matches!(command.as_str(), "extract" | "verify" | "audit") {
+        if args[1..].iter().any(|flag| flag == "--help" || flag == "-h")
+            || (command == "audit" && args.len() == 1)
+        {
             print_help();
             return 0;
         }
         let arguments = args[1..].iter().map(String::as_str).collect::<Vec<_>>();
-        let result = if command == "extract" {
-            design::extract(&arguments)
-        } else {
-            design::verify(&arguments)
+        let result = match command.as_str() {
+            "extract" => design::extract(&arguments),
+            "verify" => design::verify(&arguments),
+            _ => design::audit(&arguments),
         };
         return match result {
             Ok(packet) => {
                 println!("{}", serde_json::to_string_pretty(&packet).expect("JSON value"));
-                0
+                if command == "audit" && packet["passed"] == false {
+                    1
+                } else {
+                    0
+                }
             }
             Err(error) => {
                 eprintln!("error: {error}");
@@ -155,6 +162,7 @@ fn parse(args: &[String]) -> Result<Flags, String> {
             "--no-export" => flags.no_export = true,
             "--checkpoint" => flags.checkpoint = Some(next_value(args, &mut index, "--checkpoint")?),
             "--scope" => flags.scope = Some(next_value(args, &mut index, "--scope")?),
+            "--blueprint" => flags.blueprint = Some(next_value(args, &mut index, "--blueprint")?),
             "--palette" => flags.palette.push(next_value(args, &mut index, "--palette")?),
             "--preview" => flags.preview = true,
             "--section" => flags.sections.push(next_value(args, &mut index, "--section")?),
@@ -214,11 +222,13 @@ fn design_cmd(flags: Flags) -> i32 {
     let record = flags.records.last().map(String::as_str);
     let record_only = task.is_empty() && source.is_none() && record.is_some_and(|id| !id.is_empty());
     let valid_source = match (pool, source) {
-        (_, None) | ("designs", Some("motionsites.ai" | "pixlpin.com" | "collectui.com"))
-            | ("components", Some("skiper-ui.com" | "21st.dev")) => true,
+        (_, None)
+        | ("designs", Some("motionsites.ai" | "pixlpin.com" | "collectui.com"))
+        | ("components", Some("skiper-ui.com" | "21st.dev")) => true,
         _ => false,
     };
-    if !matches!(pool, "designs" | "components") || !valid_source
+    if !matches!(pool, "designs" | "components")
+        || !valid_source
         || (!record_only && (task.trim().is_empty() || record.is_some()))
     {
         eprintln!("usage: unfslop design \"<query>\" [--pool designs|components] [--source DOMAIN]");
@@ -253,6 +263,7 @@ fn build_library_cmd(operation: &str, flags: Flags) -> i32 {
         ("--offset", offset.as_deref()),
         ("--checkpoint", flags.checkpoint.as_deref()),
         ("--scope", flags.scope.as_deref()),
+        ("--blueprint", flags.blueprint.as_deref()),
     ] {
         if let Some(value) = value {
             args.extend([flag, value]);
@@ -290,8 +301,10 @@ fn build_library_cmd(operation: &str, flags: Flags) -> i32 {
     match design::build_library(&args) {
         Ok(packet) => {
             println!("{}", serde_json::to_string_pretty(&packet).expect("JSON value"));
-            if operation == "plan" && !flags.preview
-                && (packet["status"] != "ok" || packet["build_allowed"] != true) {
+            if operation == "plan"
+                && !flags.preview
+                && (packet["status"] != "ok" || packet["build_allowed"] != true)
+            {
                 2
             } else {
                 0
@@ -417,10 +430,13 @@ fn install_cmd(flags: Flags) -> i32 {
     match install::install(&library, &target, flags.force) {
         Ok(count) => {
             println!(
-                "installed {count} cards → {}",
+                "installed {count} cards \u{2192} {}",
                 target.to_string_lossy().replace('\\', "/")
             );
-            println!("binary copied to {}/bin", target.to_string_lossy().replace('\\', "/"));
+            println!(
+                "binary copied to {}/bin",
+                target.to_string_lossy().replace('\\', "/")
+            );
             println!("Connect your library with `unfslop setup --catalog DIRECTORY` or check an existing setup with `unfslop setup --check`.");
             0
         }
@@ -488,7 +504,7 @@ fn doctor(_flags: Flags) -> i32 {
     let pct = if total == 0 { 0.0 } else { thin as f64 * 100.0 / total as f64 };
     println!("unfuckin-slop {}", env!("CARGO_PKG_VERSION"));
     println!(
-        "library     {} cards · {} tok · {}",
+        "library     {} cards \u{00b7} {} tok \u{00b7} {}",
         library.cards.len(),
         total,
         library.layer()
@@ -497,8 +513,12 @@ fn doctor(_flags: Flags) -> i32 {
         let shown = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.clone());
         println!("path        {}", shown.display());
     }
-    println!("thin layer  SKILL.md · ~{thin} tok ({pct:.0}% of the library)");
-    println!("defaults    budget ~{0} tok · at most {1} cards per pack", pack::DEFAULT_BUDGET, pack::DEFAULT_LIMIT);
+    println!("thin layer  SKILL.md \u{00b7} ~{thin} tok ({pct:.0}% of the library)");
+    println!(
+        "defaults    budget ~{0} tok \u{00b7} at most {1} cards per pack",
+        pack::DEFAULT_BUDGET,
+        pack::DEFAULT_LIMIT
+    );
     println!("lint        18 mechanical checks");
 
     let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).ok();
@@ -544,7 +564,7 @@ fn stats(_flags: Flags) -> i32 {
         }
     }
     groups.sort_by(|a, b| b.2.cmp(&a.2));
-    println!("{} cards · {} tok total\n", library.cards.len(), library.total_tokens());
+    println!("{} cards \u{00b7} {} tok total\n", library.cards.len(), library.total_tokens());
     for (name, count, tokens) in &groups {
         println!("{name:<8} {count:>2} cards  {tokens:>5} tok");
     }
@@ -559,14 +579,15 @@ fn stats(_flags: Flags) -> i32 {
 
 fn print_help() {
     println!(
-        "unfuckin-slop · model-ranked UI library for coding agents
+        "unfuckin-slop \u{00b7} model-ranked UI library for coding agents
 
 USAGE
   unfslop setup [--catalog DIRECTORY] [--checkpoint DIRECTORY] [--source-root DIRECTORY]
                 [--python EXECUTABLE] [--model DIRECTORY] [--media-root DIRECTORY] [--index-root DIRECTORY]
   unfslop setup --check
-  unfslop compose \"<brief>\" --section NAME=QUERY [--section NAME=QUERY]...
-                  [--pick NAME=ID]... [--export-dir NEW_DIRECTORY] [--limit N]
+  unfslop compose \"<brief>\" [--blueprint ID] [--section NAME=QUERY]... [--pick NAME=ID]...
+                  [--export-dir NEW_DIRECTORY] [--palette RECORD:--TOKEN=COLOR]... [--limit N]
+  unfslop audit URL_OR_DIR [--contract DESIGN_CONTRACT.json] [--out-dir SCREENSHOT_DIR] [--wait-ms MS]
   unfslop plan RECORD_ID_OR_URL --export-dir NEW_DIRECTORY [--checkpoint DIRECTORY] [--scope page|component]
                [--section NAME=QUERY]... [--palette RECORD:--TOKEN=COLOR]...
   unfslop plan \"<brief>\" --preview
@@ -585,7 +606,8 @@ USAGE
   unfslop install [--dir PATH | --user] [--agent claude|antigravity|codex|cursor|opencode] [--force]
   unfslop doctor | stats | version | help
 
-COMPOSE finds independent originals and references for the requested sections.
+COMPOSE retrieves a governing Principal Design System plus compatible verified components.
+AUDIT renders the built site in headless Chromium (desktop & mobile) and checks media, fonts, overflow, and contract fidelity.
 PLAN verifies a specific original from a complete EmbeddingGemma 2 training checkpoint.
 PREVIEW and LIBRARY explore the catalog. Use --record or --full to inspect a record.
 CONTEXT ranks craft cards within a budget (default {} tok, {} cards).",

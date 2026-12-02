@@ -1,12 +1,13 @@
 ---
 name: unfuckin-slop
-description: Find and combine original UI elements from the design catalog with EmbeddingGemma 2. Use for new sites, redesigns, or exact reuse of a known trained original.
+description: Retrieve governing whole-page Design Systems and verified UI components from the design catalog with EmbeddingGemma 2. Use for new sites, redesigns, or exact reuse of a known trained original.
 ---
 
 # Unfuckin-Slop
 
-1. For a new build or redesign, split the brief into independent UI needs. Run `unfslop compose "<brief>" --section "NAME=visual pattern" --section "NAME=visual pattern"`. Describe each interaction or layout in reusable terms. A novel library might need a cover grid, a reading panel, a multiline writing field, a sortable table, and sign-in.
-2. Review each shortlist. Open specific records with `unfslop library --record ID` when you need their source or visual evidence. Export matching originals with the same sections, `--pick NAME=ID` per approved part, and `--export-dir NEW_PRIVATE_PACKET`. Continue with the selected elements when the export lists uncovered parts. Implement the requested product-specific UI and behavior where needed and identify those parts as project-authored.
-3. Preserve the selected original files, dependencies, and attribution. Connect them to the product's data, routes, and actions. For requested changes to declared color tokens, use `--palette 'ID:--token=#3478f6'` and load the scoped overlay. Check the source receipt with `unfslop verify PACKET/manifest.json RECEIPT.json PROJECT`, then check the assembled experience in the browser.
+1. For a new website or redesign, run whole-page composition first: `unfslop compose "<brief>" --export-dir NEW_PRIVATE_PACKET` (add `--blueprint ID` to pin a foundation, or `--section NAME=QUERY` and `--pick NAME=ID` for explicit slot selection).
+2. Open the exported `principal/*/design_contract.json`, `principal/*/payload.txt`, `principal/*/code_blocks/*`, and `principal/*/reference/*` visual evidence, plus the compatible verified components in `manifest.json`. Let the Principal Design System govern the entire page: theme polarity, palette, loaded typography families/scale, spatial hierarchy, density, negative space, motion choreography, and real art direction or WebGL/canvas craft. Never wrap a retrieved component inside a generic card/CTA/footer template or replace photography with generic SVGs.
+3. Preserve verified original source files, dependencies, attribution, and scoped `--palette 'ID:--token=#color'` overlays. Connect them cleanly to the product's data, copy, routes, and real high-resolution media.
+4. Before finishing, verify the actual rendered site in headless Chromium: run `unfslop audit SITE_DIR_OR_URL --contract NEW_PRIVATE_PACKET/design_contract.json --out-dir AUDIT_DIR` (`1440x900` desktop + `390x844` mobile), inspect the captured screenshots against the principal visual evidence, run `unfslop lint PROJECT`, and check receipts with `unfslop verify NEW_PRIVATE_PACKET/manifest.json RECEIPT.json PROJECT` when verified components are included.
 
-For exact reuse of a known checkpoint record, run `unfslop plan RECORD_ID_OR_URL --export-dir NEW_PRIVATE_PACKET`. Use `unfslop setup --check` to diagnose the runtime, and see the [catalog guide](cards/imp.inspiration.md) for setup, receipts, and retrieval provenance. If needed, run the binary from the installed skill's `bin/` directory.
+For exact reproduction of a trained checkpoint record, run `unfslop plan RECORD_ID_OR_URL --export-dir NEW_PRIVATE_PACKET`. Use `unfslop setup --check` to inspect configuration, and see [catalog guide](cards/imp.inspiration.md) for receipts and provenance tiers.

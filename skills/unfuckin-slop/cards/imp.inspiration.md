@@ -6,18 +6,18 @@ pulls: imp.craft-floor, imp.layout, imp.modes
 weight: 7
 ---
 
-# Source selection
+# Whole-page design & source selection
 
-- `unfslop compose "brief" --section "library=cover grid" --section "editor=multiline writing field"` searches each requested role. Compare the `reusable` originals and `references`. Inspect records with `unfslop library --record ID`.
-- Repeat the sections with `--pick library=ID --export-dir NEW_PACKET` to export reviewed sources. `uncovered_slots` records remaining work. Each extra visual part can have its own section.
-- `unfslop setup --catalog DIRECTORY --python EXECUTABLE` connects a local catalog. Use `unfslop setup --check` to diagnose configured inputs.
-- `unfslop plan RECORD_ID_OR_URL --export-dir NEW_PACKET` verifies positive checkpoint training for precise reproduction. A composed packet records catalog retrieval and original-source evidence. A score orders candidates for inspection.
-- Search by screenshot with `unfslop library "pattern" --reference FILE`. Open the original media only within its usage terms.
+- Run whole-page composition first: `unfslop compose "<brief>" --export-dir NEW_PACKET` (add `--blueprint ID` to pin a governing foundation). Inspect `principal/*/design_contract.json`, `payload.txt`, `code_blocks/*`, and `reference/*`, plus compatible verified components in `manifest.json`.
+- For slot-by-slot composition: `unfslop compose "<brief>" --section "hero=..." --section "carousel=..."`, inspect candidates with `unfslop library --record ID`, then export with `--pick NAME=ID --export-dir NEW_PACKET`.
+- `unfslop setup --catalog DIRECTORY --python EXECUTABLE` connects a local catalog; `unfslop setup --check` verifies paths and runtime readiness.
+- `unfslop plan RECORD_ID_OR_URL --export-dir NEW_PACKET` verifies positive checkpoint coverage for precise reproduction.
+- Search by screenshot with `unfslop library "pattern" --reference FILE`. Open original media only within its declared usage rights.
 
-## Verify selected files
+## Audit & verify
 
 ```json
 {"records":[{"reference_id":"ID","dependencies":[],"files":[{"source":"source/Card.tsx","path":"src/Card.tsx"}]}]}
 ```
 
-Use the dependency list and required source, asset, and palette paths from the export manifest. Each selected record maps to its actual project files. Run `unfslop verify PACKET/manifest.json RECEIPT.json PROJECT`. The receipt verifies the declared originals. Check the running UI and authored behavior separately.
+Use the dependency list, source bytes, assets, and scoped palette overlays from `NEW_PACKET/manifest.json`. Run `unfslop audit SITE_DIR_OR_URL --contract NEW_PACKET/design_contract.json --out-dir AUDIT_DIR` for headless Chromium verification at `1440x900` and `390x844`, `unfslop lint PROJECT`, and `unfslop verify NEW_PACKET/manifest.json RECEIPT.json PROJECT` when verified components are included.
