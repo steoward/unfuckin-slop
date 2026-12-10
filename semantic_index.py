@@ -1,5 +1,5 @@
 """EmbeddingGemma 2 retrieval over private text and visual catalog assets."""
-from functools import cache
+from functools import cache, lru_cache
 import hashlib
 from itertools import islice
 import json
@@ -105,13 +105,16 @@ def model_key(adapter=True, *, legacy=False):
     if not adapter or not (location := os.environ.get("UNFSLOP_ADAPTER")):
         return base
     root = Path(location).resolve()
-    files = [root / name for name in ("adapter_model.safetensors", "adapter_model.bin", "adapter_config.json")
-             if (root / name).is_file()]
-    if not (root / "adapter_config.json").is_file() or not any(
-        path.name.startswith("adapter_model.") for path in files
-    ):
+    return hashlib.sha256(f"{base}:{checkpoint_files(root, adapter_files(root))}".encode()).hexdigest()
+
+
+def adapter_files(root):
+    weights = [root / name for name in ("adapter_model.safetensors", "adapter_model.bin")
+               if (root / name).is_file()]
+    config = root / "adapter_config.json"
+    if not config.is_file() or not weights:
         raise FileNotFoundError(f"Missing adapter configuration or weights in {root}")
-    return hashlib.sha256(f"{base}:{checkpoint_files(root, files)}".encode()).hexdigest()
+    return [config, *weights]
 
 
 def load_encoder(vision=False, adapter=True, *, fresh=False):
@@ -132,6 +135,8 @@ def create_encoder(source, device, adapter_path, vision, offline):
 
     if source != MODEL_ID and not Path(source).is_dir():
         raise FileNotFoundError(f"Local model directory not found: {source}")
+    if adapter_path:
+        adapter_files(Path(adapter_path))
     config = {"audio_config": None}
     if not vision:
         config["vision_config"] = None
@@ -152,13 +157,11 @@ def create_encoder(source, device, adapter_path, vision, offline):
     if model[0].model.config.model_type != "embedding_gemma2":
         raise ValueError("The loaded model is not EmbeddingGemma 2")
     if adapter_path:
-        if not (Path(adapter_path) / "adapter_config.json").is_file():
-            raise FileNotFoundError(f"Adapter configuration not found: {adapter_path}")
-        model.load_adapter(adapter_path, local_files_only=True)
+        model.load_adapter(adapter_path)
     return model
 
 
-cached_encoder = cache(create_encoder)
+cached_encoder = lru_cache(maxsize=2)(create_encoder)
 
 
 def validate_embeddings(vectors, size):
@@ -257,22 +260,35 @@ def index_path(pool):
     return Path(os.environ.get("UNFSLOP_INDEX_ROOT") or data_dir()) / f"{pool}_gemma2.npz"
 
 
-@cache
+def file_identity(path):
+    path = path.resolve()
+    stat = path.stat()
+    return path, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size
+
+
 def open_index(pool, *, adapter=True, allow_appended=False):
-    path = index_path(pool)
-    if not path.is_file():
+    try:
+        index_file = file_identity(index_path(pool))
+    except FileNotFoundError:
         return None
+    catalog_file = file_identity(data_dir() / f"{pool}_meta.json")
+    return read_index(index_file, catalog_file, model_key(adapter=adapter), adapter, allow_appended)
+
+
+@lru_cache(maxsize=4)
+def read_index(index_file, catalog_file, checkpoint, adapter, allow_appended):
+    path = index_file[0]
     try:
         with np.load(path, allow_pickle=False) as value:
             version = value["version"].item() if "version" in value else 1
             if version not in (1, INDEX_VERSION):
                 raise ValueError(f"{path.name} has an unsupported index version; rebuild it")
-            rows = canonical_rows(pool)
+            rows = json.loads(catalog_file[0].read_text(encoding="utf-8"))
             if allow_appended and len(value["text"]) < len(rows):
                 rows = rows[:len(value["text"])]
             corpus = row_digest(rows) if version == 1 else index_digest(rows)
             fingerprint = value["model"].item()
-            if fingerprint != model_key(adapter=adapter) and fingerprint != model_key(adapter=adapter, legacy=True):
+            if fingerprint != checkpoint and fingerprint != model_key(adapter=adapter, legacy=True):
                 raise ValueError(f"{path.name} does not match the configured checkpoint; rebuild it")
             if value["corpus"].item() != corpus:
                 raise ValueError(f"{path.name} does not match the configured catalog; rebuild it")
@@ -322,7 +338,6 @@ def configured_index(pool):
     return index
 
 
-@cache
 def retrieval_index(pool):
     index = configured_index(pool)
     if index is None:
@@ -507,8 +522,6 @@ def build_index(pool, batch_size, visual_cache=None, *, text_only=False, text_ca
                chunks=chunks, chunk_owners=chunk_owners,
                visual=np.asarray(visual, dtype=np.float32).reshape(-1, DIM),
                owners=owners, asset_indices=asset_indices, starts=starts)
-    open_index.cache_clear()
-    retrieval_index.cache_clear()
     print(f"{path}: {len(rows)} text records, {len(chunks)} payload chunks, "
           f"{len(visual)} visual windows", flush=True)
 

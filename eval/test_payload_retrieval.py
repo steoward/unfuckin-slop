@@ -45,7 +45,6 @@ class PayloadRetrievalTests(unittest.TestCase):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         directory = Path(temporary.name)
-        self.addCleanup(semantic.open_index.cache_clear)
         self.enterContext(patch.object(semantic, "DATA_DIR", directory))
         self.enterContext(patch.object(semantic, "model_key", return_value="fixture"))
         self.catalog = directory / "showcases_meta.json"
@@ -73,13 +72,11 @@ class PayloadRetrievalTests(unittest.TestCase):
 
         self.rows[0]["full_prompt"] = "mutated"
         self.save_catalog()
-        semantic.open_index.cache_clear()
         with self.assertRaisesRegex(ValueError, "rebuild"):
             semantic.open_index("showcases")
 
     def test_compatible_prefix_encodes_appended_rows(self):
         encoder = FixtureEncoder()
-        self.addCleanup(semantic.retrieval_index.cache_clear)
         with patch.object(semantic, "load_encoder", return_value=encoder):
             semantic.build_index("showcases", batch_size=2)
             self.rows.append({"id": "appended", "title": "Other", "full_prompt": "needle"})
@@ -89,7 +86,6 @@ class PayloadRetrievalTests(unittest.TestCase):
         np.testing.assert_array_equal(index.rank_text([0, 1, 2, 3], self.query), [1, 1, 0, 1])
 
     def test_adapter_without_index_fails_explicitly(self):
-        self.addCleanup(semantic.retrieval_index.cache_clear)
         with patch.dict(os.environ, {"UNFSLOP_ADAPTER": str(self.catalog.parent)}):
             with self.assertRaisesRegex(FileNotFoundError, "Missing adapter index"):
                 semantic.retrieval_index("showcases")

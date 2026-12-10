@@ -205,8 +205,8 @@ def train(run_name: str, epochs: int, batch_size: int, save_every: int, steps: i
             return result
     if (checkpoint is not None or previous_invocation is not None) and not (resume or retry):
         raise ValueError(f"Run {run_name!r} already has checkpoints. Choose another name or resume it.")
-    if resume and checkpoint is None:
-        raise ValueError(f"Run {run_name!r} has no checkpoint to resume")
+    if resume and checkpoint is None and previous_invocation is None:
+        raise ValueError(f"Run {run_name!r} has no prior invocation or checkpoint to resume")
     config = {"batch_size": batch_size, "text_only": text_only, "use_source": use_source, "holdout": holdout}
     config_path = output / "training-options.json"
     if config_path.is_file() and json.loads(config_path.read_text(encoding="utf-8")) != config:
@@ -428,13 +428,14 @@ def compare_models(run_name: str, comparison: str, checkpoint_name: str, expecte
     benchmarks = {pool: inputs / f"{pool}.json" for pool in POOLS}
     summary = {"method": "metadata retrieval on independently supplied development and test briefs",
                "checkpoint": checkpoint.relative_to(ROOT).as_posix()}
+    if summary_path.is_file():
+        prior = json.loads(summary_path.read_text(encoding="utf-8"))
+        if (prior.get("checkpoint") != summary["checkpoint"]
+                or ("calibration" in prior) != calibrate):
+            raise ValueError("Comparison output belongs to a different checkpoint or mode")
+        summary = prior
     if calibrate:
-        if summary_path.is_file():
-            prior = json.loads(summary_path.read_text(encoding="utf-8"))
-            if prior.get("checkpoint") != summary["checkpoint"] or "calibration" not in prior:
-                raise ValueError("Comparison output belongs to a different checkpoint or mode")
-            summary = prior
-        else:
+        if "calibration" not in summary:
             summary["calibration"] = calibrate_adapter(catalog, output, checkpoint, benchmarks)
         if selected := summary["calibration"]["selected_adapter"]:
             import torch
@@ -444,7 +445,7 @@ def compare_models(run_name: str, comparison: str, checkpoint_name: str, expecte
                 write_json(summary_path, summary)
                 volume.commit()
                 summary["indexes"] = export_indexes(catalog, output, ROOT / selected, text_only=not media.is_dir())
-    else:
+    elif "pools" not in summary:
         summary["pools"] = evaluate_benchmarks(output, checkpoint, benchmarks)
     write_json(summary_path, summary)
     volume.commit()

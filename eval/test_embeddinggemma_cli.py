@@ -49,6 +49,20 @@ class ModelCLITests(unittest.TestCase):
                 with patch.dict("os.environ", {"UNFSLOP_LIBRARY_DATA": location}):
                     self.assertEqual(semantic.canonical_rows("showcases"), [{"id": identifier}])
 
+    def test_equal_sized_catalogs_get_their_own_cached_index(self):
+        with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
+            for i, directory in enumerate((first, second)):
+                rows = [{"id": str(i), "title": f"Catalog {i}"}]
+                root = Path(directory)
+                (root / "showcases_meta.json").write_text(json.dumps(rows), encoding="utf-8")
+                vectors = np.eye(2, semantic.DIM, dtype=np.float32)[i:i + 1]
+                semantic.save_index(root / "showcases_gemma2.npz", corpus=semantic.row_digest(rows),
+                                    model="fixture", text=vectors, visual=np.empty((0, semantic.DIM)),
+                                    owners=[], asset_indices=[], starts=[])
+                with (patch.dict("os.environ", {"UNFSLOP_LIBRARY_DATA": directory, "UNFSLOP_INDEX_ROOT": directory}),
+                      patch.object(semantic, "model_key", return_value="fixture")):
+                    np.testing.assert_array_equal(semantic.retrieval_index("showcases").text, vectors)
+
     def test_screenshot_search_requires_an_index(self):
         args = argparse.Namespace(pool="showcases", reference=Path("example.png"))
         with tempfile.TemporaryDirectory() as folder, patch.dict("os.environ", {"UNFSLOP_INDEX_ROOT": folder}):
