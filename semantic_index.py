@@ -50,12 +50,20 @@ def media_dir():
     return Path(os.environ.get("UNFSLOP_MEDIA_ROOT") or data_dir() / "media")
 
 
+def file_identity(path):
+    path = path.resolve()
+    stat = path.stat()
+    return path, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size
+
+
+@lru_cache(maxsize=128)
+def file_sha256(identity):
+    with identity[0].open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
 def checkpoint_files(root, files):
-    entries = []
-    for path in sorted(files):
-        with path.open("rb") as stream:
-            digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        entries.append((path.relative_to(root).as_posix(), digest))
+    entries = [(path.relative_to(root).as_posix(), file_sha256(file_identity(path))) for path in sorted(files)]
     return hashlib.sha256(json.dumps(entries).encode()).hexdigest()
 
 
@@ -63,11 +71,12 @@ def checkpoint_files(root, files):
 def pinned_files_match(root, file_state):
     for name, size, _, _ in file_state:
         expected = OFFICIAL_MODEL_FILES[name]
-        with (root / name).open("rb") as stream:
-            if len(expected) == 64:
-                actual = hashlib.file_digest(stream, "sha256").hexdigest()
-            else:
-                digest = hashlib.sha1(f"blob {size}\0".encode())
+        path = root / name
+        if len(expected) == 64:
+            actual = file_sha256(file_identity(path))
+        else:
+            digest = hashlib.sha1(f"blob {size}\0".encode())
+            with path.open("rb") as stream:
                 actual = hashlib.file_digest(stream, lambda: digest).hexdigest()
         if actual != expected:
             return False
@@ -125,8 +134,9 @@ def load_encoder(vision=False, adapter=True, *, fresh=False):
     location = os.environ.get("UNFSLOP_ADAPTER") if adapter else None
     adapter_path = str(Path(location).resolve()) if location else None
     offline = os.environ.get("UNFSLOP_OFFLINE") == "1"
-    load = create_encoder if fresh else cached_encoder
-    return load(source, device, adapter_path, vision, offline)
+    if fresh:
+        return create_encoder(source, device, adapter_path, vision, offline)
+    return cached_encoder(source, device, adapter_path, vision, offline, model_key(adapter=adapter))
 
 
 def create_encoder(source, device, adapter_path, vision, offline):
@@ -161,7 +171,10 @@ def create_encoder(source, device, adapter_path, vision, offline):
     return model
 
 
-cached_encoder = lru_cache(maxsize=2)(create_encoder)
+@lru_cache(maxsize=2)
+def cached_encoder(source, device, adapter_path, vision, offline, fingerprint):
+    # Fingerprint is part of the cache key so replacing weights reloads the model.
+    return create_encoder(source, device, adapter_path, vision, offline)
 
 
 def validate_embeddings(vectors, size):
@@ -258,12 +271,6 @@ class Index(NamedTuple):
 
 def index_path(pool):
     return Path(os.environ.get("UNFSLOP_INDEX_ROOT") or data_dir()) / f"{pool}_gemma2.npz"
-
-
-def file_identity(path):
-    path = path.resolve()
-    stat = path.stat()
-    return path, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size
 
 
 def open_index(pool, *, adapter=True, allow_appended=False):

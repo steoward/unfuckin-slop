@@ -41,6 +41,19 @@ class ModelCLITests(unittest.TestCase):
                 (model / "adapter_config.json").write_text("{}", encoding="utf-8")
                 self.assertNotEqual(semantic.model_key(adapter=False), semantic.REVISION)
 
+    def test_checkpoint_hash_is_reused_until_weights_change(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "model.safetensors"
+            path.write_bytes(b"base")
+            with (patch.dict("os.environ", {"UNFSLOP_MODEL": folder}),
+                  patch.object(hashlib, "file_digest", wraps=hashlib.file_digest) as digest):
+                original = semantic.model_key(adapter=False)
+                self.assertEqual(semantic.model_key(adapter=False), original)
+                self.assertEqual(digest.call_count, 1)
+                path.write_bytes(b"updated weights")
+                self.assertNotEqual(semantic.model_key(adapter=False), original)
+                self.assertEqual(digest.call_count, 2)
+
     def test_catalog_location_is_resolved_per_call(self):
         with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
             for location, identifier in ((first, "first"), (second, "second")):

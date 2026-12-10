@@ -9,7 +9,6 @@ import numpy as np
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
 
 import semantic_index as semantic
-from source_bundle import sha256_file
 
 _GENERIC_BOOST_STOPWORDS = frozenset({
     "creative", "landing", "hero", "showcase", "portfolio", "homepage", "website",
@@ -64,16 +63,11 @@ def lexical_scores(rows, queries):
     return np.asarray(base, dtype=np.float32) + boosts
 
 
-@lru_cache(maxsize=4)
-def weight_digest(identity):
-    return sha256_file(identity[0])
-
-
 def pinned_base():
     source = os.environ.get("UNFSLOP_MODEL") or semantic.MODEL_ID
     if source != semantic.MODEL_ID:
         weights = semantic.file_identity(Path(source) / "model.safetensors")
-        if weight_digest(weights) != semantic.OFFICIAL_MODEL_SHA256:
+        if semantic.file_sha256(weights) != semantic.OFFICIAL_MODEL_SHA256:
             raise ValueError("The configured base is not the pinned EmbeddingGemma 2")
     return source
 
