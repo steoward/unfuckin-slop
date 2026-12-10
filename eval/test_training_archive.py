@@ -8,7 +8,6 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import semantic_index
 from training_archive import extract, row_fingerprint, save_catalog_snapshot, training_signature
 
 
@@ -21,7 +20,7 @@ class TrainingArchiveTests(unittest.TestCase):
         self.checkpoint.mkdir()
         self.media = b"original archived video bytes"
         (self.root / "trained.mp4").write_bytes(self.media)
-        self.enterContext(patch.object(semantic_index, "MEDIA_DIR", self.root))
+        self.enterContext(patch.dict("os.environ", {"UNFSLOP_MEDIA_ROOT": str(self.root)}))
         digest = hashlib.sha256(self.media).hexdigest()
         self.rows = [
             {"id": "page", "title": "Publisher specification", "source_site": "motionsites.ai",

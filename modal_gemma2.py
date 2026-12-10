@@ -7,7 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 import modal
 
@@ -25,7 +25,7 @@ image = (
     .uv_pip_install(
         "torch==2.15.0", "torchvision==0.29.2", "transformers==5.27.0",
         "sentence-transformers==6.3.0", "peft==0.22.0", "sentencepiece==0.2.3",
-        requirements=[str(PROJECT / "requirements.txt")],
+        "numpy>=2", "scikit-learn>=1.3", "pillow>=10",
     )
     .env({"HF_HOME": (ROOT / "huggingface").as_posix(), "PYTHONUNBUFFERED": "1"})
     .add_local_python_source(
@@ -71,6 +71,14 @@ def upload_inputs(run_name, catalog, media_root, source_root, use_media, use_sou
         for target, path in files.items():
             batch.put_file(path, "/" + target.as_posix())
     print(f"Catalog upload complete: {VOLUME_NAME}/{input_path.as_posix()}", flush=True)
+
+
+def write_json(path, value):
+    with NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="utf-8") as stream:
+        temporary = Path(stream.name)
+        json.dump(value, stream, indent=2)
+        stream.write("\n")
+    temporary.replace(path)
 
 
 def newest_checkpoint(directory):
@@ -170,6 +178,8 @@ def export_indexes(catalog, output, adapter, text_only):
               cpu=8, memory=32768, max_containers=1)
 def train(run_name: str, epochs: int, batch_size: int, save_every: int, steps: int,
           text_only: bool, use_source: bool, holdout: bool, resume: bool, build_indexes: bool):
+    validate_name(run_name)
+    volume.reload()
     print(f"GPU container started for {run_name}; loading the trainer", flush=True)
     os.environ["UNFSLOP_DEVICE"] = "cuda"
     inputs = ROOT / "inputs" / run_name
@@ -179,22 +189,34 @@ def train(run_name: str, epochs: int, batch_size: int, save_every: int, steps: i
     os.environ["UNFSLOP_SOURCE_ROOT"] = str(inputs / "sources")
 
     import train_gemma2
+    from semantic_index import cached_encoder
 
     output = ROOT / "runs" / run_name
     checkpoints = output / "checkpoints"
     checkpoint = newest_checkpoint(checkpoints)
-    if checkpoint is not None and not resume:
+    invocation = modal.current_function_call_id()
+    owner_path = output / "invocation.txt"
+    previous_invocation = owner_path.read_text(encoding="utf-8") if owner_path.is_file() else None
+    retry = previous_invocation == invocation
+    result_path = output / "result.json"
+    if retry and result_path.is_file():
+        result = json.loads(result_path.read_text(encoding="utf-8"))
+        if result.get("invocation") == invocation:
+            return result
+    if (checkpoint is not None or previous_invocation is not None) and not (resume or retry):
         raise ValueError(f"Run {run_name!r} already has checkpoints. Choose another name or resume it.")
-    if resume and checkpoint is None:
-        raise ValueError(f"Run {run_name!r} has no checkpoint to resume")
+    if resume and checkpoint is None and previous_invocation is None:
+        raise ValueError(f"Run {run_name!r} has no prior invocation or checkpoint to resume")
     config = {"batch_size": batch_size, "text_only": text_only, "use_source": use_source, "holdout": holdout}
     config_path = output / "training-options.json"
     if config_path.is_file() and json.loads(config_path.read_text(encoding="utf-8")) != config:
         raise ValueError(f"Training options changed for {run_name!r}; start a new run or restore those options")
     output.mkdir(parents=True, exist_ok=True)
-    config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    write_json(config_path, config)
+    owner_path.write_text(invocation, encoding="utf-8")
+    volume.commit()
     previous = json.loads((checkpoint / "coverage.json").read_text(encoding="utf-8")) if checkpoint else {}
-    if previous.get("epoch", -1) != epochs:
+    if previous.get("epoch", -1) != epochs and not (retry and steps and previous.get("step", 0) >= steps):
         args = ["--output", str(checkpoints), "--epochs", str(epochs), "--balanced-batches",
                 "--batch-size", str(batch_size), "--save-every", str(save_every)]
         if steps:
@@ -211,7 +233,7 @@ def train(run_name: str, epochs: int, batch_size: int, save_every: int, steps: i
         checkpoint = newest_checkpoint(checkpoints)
     if checkpoint is None:
         raise RuntimeError("The trainer did not produce a checkpoint")
-    train_gemma2.load_encoder.cache_clear()
+    cached_encoder.cache_clear()
     completed = json.loads((checkpoint / "coverage.json").read_text(encoding="utf-8"))["epoch"] == epochs
     evaluation = evaluate_holdout(catalog, output, checkpoint) if holdout and completed else None
     if evaluation:
@@ -224,6 +246,7 @@ def train(run_name: str, epochs: int, batch_size: int, save_every: int, steps: i
 
     result = {
         "volume": VOLUME_NAME,
+        "invocation": invocation,
         "checkpoint": checkpoint.relative_to(ROOT).as_posix(),
         "training_archive": (checkpoints / "training-archive").relative_to(ROOT).as_posix(),
         "indexes": indexes,
@@ -232,7 +255,7 @@ def train(run_name: str, epochs: int, batch_size: int, save_every: int, steps: i
         "evaluation": evaluation,
         "indexed_model": selected if build_indexes else None,
     }
-    (output / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    write_json(result_path, result)
     volume.commit()
     return result
 
@@ -304,7 +327,7 @@ def choose_scale(candidates):
 def calibrate_adapter(catalog, output, checkpoint, benchmarks):
     import numpy as np
     from eval.evaluate import evaluate, validate_holdout
-    from semantic_index import DIM, Index, canonical_rows, document_text, load_encoder
+    from semantic_index import DIM, Index, cached_encoder, canonical_rows, document_text, load_encoder
     from source_bundle import sha256_file
 
     coverage = checkpoint / "coverage.json"
@@ -363,8 +386,8 @@ def calibrate_adapter(catalog, output, checkpoint, benchmarks):
         saved = paths[selected["scale"]]
         if 0 < selected["scale"] < 1:
             saved = output / "calibrated-adapter"
-            shutil.copytree(paths[selected["scale"]], saved)
-    load_encoder.cache_clear()
+            shutil.copytree(paths[selected["scale"]], saved, dirs_exist_ok=True)
+    cached_encoder.cache_clear()
     baseline = candidates[0]["independent"]["showcases"]
     gains = {}
     for split in ("dev", "test"):
@@ -386,6 +409,7 @@ def compare_models(run_name: str, comparison: str, checkpoint_name: str, expecte
     validate_name(comparison)
     if not re.fullmatch(r"step-[0-9]+(?:-final)?", checkpoint_name):
         raise ValueError(f"Invalid checkpoint name: {checkpoint_name}")
+    volume.reload()
     checkpoint = ROOT / "runs" / run_name / "checkpoints" / checkpoint_name
     coverage = json.loads((checkpoint / "coverage.json").read_text(encoding="utf-8"))
     if coverage.get("epoch") != expected_epochs or coverage.get("next_batch") != 0:
@@ -398,23 +422,32 @@ def compare_models(run_name: str, comparison: str, checkpoint_name: str, expecte
     os.environ["UNFSLOP_DEVICE"] = "cuda"
 
     output = ROOT / "comparisons" / run_name / comparison
-    output.mkdir(parents=True)
+    output.mkdir(parents=True, exist_ok=True)
+    summary_path = output / "summary.json"
     inputs = ROOT / "benchmarks" / run_name / comparison
     benchmarks = {pool: inputs / f"{pool}.json" for pool in POOLS}
     summary = {"method": "metadata retrieval on independently supplied development and test briefs",
                "checkpoint": checkpoint.relative_to(ROOT).as_posix()}
+    if summary_path.is_file():
+        prior = json.loads(summary_path.read_text(encoding="utf-8"))
+        if (prior.get("checkpoint") != summary["checkpoint"]
+                or ("calibration" in prior) != calibrate):
+            raise ValueError("Comparison output belongs to a different checkpoint or mode")
+        summary = prior
     if calibrate:
-        summary["calibration"] = calibrate_adapter(catalog, output, checkpoint, benchmarks)
+        if "calibration" not in summary:
+            summary["calibration"] = calibrate_adapter(catalog, output, checkpoint, benchmarks)
         if selected := summary["calibration"]["selected_adapter"]:
             import torch
 
             torch.cuda.empty_cache()
-            (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-            volume.commit()
-            summary["indexes"] = export_indexes(catalog, output, ROOT / selected, text_only=not media.is_dir())
-    else:
+            if "indexes" not in summary:
+                write_json(summary_path, summary)
+                volume.commit()
+                summary["indexes"] = export_indexes(catalog, output, ROOT / selected, text_only=not media.is_dir())
+    elif "pools" not in summary:
         summary["pools"] = evaluate_benchmarks(output, checkpoint, benchmarks)
-    (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    write_json(summary_path, summary)
     volume.commit()
     return {"volume": VOLUME_NAME, "results": output.relative_to(ROOT).as_posix(), **summary}
 

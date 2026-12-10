@@ -1,21 +1,51 @@
 # Unfuckin-Slop
 
-Use EmbeddingGemma 2 to retrieve governing whole-page Design Systems and verified UI components from your design catalog, export verified specifications and source bundles, and audit rendered websites in headless Chromium.
+Run EmbeddingGemma 2 for local semantic search, use your design catalog to assemble verified UI references, and audit rendered websites in headless Chromium.
 
-## Install and connect your library
+## Run the model
 
-Install Rust, Python 3.12 or 3.13, and a PyTorch build for your device.
+From this checkout, with [uv installed](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```sh
-python -m pip install -r requirements.txt
-cargo run --locked --release --bin unfslop -- install --agent codex --user
-unfslop setup --catalog DIRECTORY --python EXECUTABLE
-unfslop setup --check
+uv run --locked embeddinggemma check
+uv run --locked embeddinggemma embed "collapsible navigation menu"
+uv run --locked embeddinggemma embed --kind document "An accordion with keyboard navigation" "A rotating product hero"
 ```
 
-Use `--force` to reinstall. If the binary is outside `PATH`, run it from the installed skill’s `bin/` directory. In Windows PowerShell the command starts with `& "$env:USERPROFILE\.agents\skills\unfuckin-slop\bin\unfslop.exe"` (or `--agent antigravity` for `~/.gemini/antigravity/skills/unfuckin-slop`).
+The first run installs Python dependencies and downloads the pinned public model (about 1.5 GB of weights). Later runs reuse the cache. The CLI writes JSON to stdout. `embed --stdin` reads one UTF-8 item per line, and `--reference SCREENSHOT` combines an image with query text. Use `--offline` with an existing cache, `--model DIRECTORY` for a local copy, and `--adapter DIRECTORY` for a private LoRA. These flags follow the command name.
 
-The private catalog contains `showcases_meta.json` and `components_meta.json`. Keep its `sources/` and `prompts/` where the records expect them. Setup saves local defaults for the same OS user. `--model` chooses a pinned local model copy, `--adapter` connects a retrieval LoRA, and `--media-root` and `--index-root` connect media and indexes. The indexes must match the configured catalog and model weights. `setup --check` encodes a real query and reports each pool’s index coverage. `UNFSLOP_CONFIG` selects another private configuration.
+The locked environment uses CPU wheels on Windows x64 and Linux x64/ARM64, and PyPI wheels on Apple Silicon. With a device-specific PyTorch installation already available, run `python -m pip install .` in that environment and use `embeddinggemma check --device cuda` or `--device mps` where supported. The default selects CUDA when available and CPU otherwise.
+
+### Run in a container
+
+```sh
+docker build -t unfslop-inference .
+docker run --rm -v unfslop-model-cache:/cache/huggingface unfslop-inference check
+docker run --rm -v unfslop-model-cache:/cache/huggingface unfslop-inference embed --offline "collapsible navigation menu"
+```
+
+Mount your catalog, model, or adapter directories and pass their container paths to the same flags.
+
+## Search your design catalog
+
+```sh
+uv run --locked embeddinggemma search --catalog CATALOG --pool components "animated accordion panels"
+uv run --locked embeddinggemma index --catalog CATALOG
+uv run --locked embeddinggemma search --catalog CATALOG --pool showcases "interactive product hero"
+```
+
+The catalog contains `showcases_meta.json` and `components_meta.json`. Text search can encode candidates directly. An index adds payload matches and avoids re-encoding the catalog on each query. Rebuild indexes after changing model weights or the catalog. Use `index --visual` with local media to enable screenshot search. Video indexing also needs `ffmpeg` on `PATH`.
+
+## Install the full CLI and connect the skill
+
+Install Rust for the CLI build, then run from the checkout:
+
+```sh
+uv run --locked cargo run --locked --release --bin unfslop -- install --agent codex --user
+uv run --locked cargo run --locked --release --bin unfslop -- setup --catalog CATALOG
+```
+
+Setup saves the Python environment and catalog paths for later CLI calls. Connect a LoRA with `--adapter`, indexes with `--index-root`, and media with `--media-root` if they live outside the catalog. `unfslop setup --check` verifies a query embedding and reports index coverage. `UNFSLOP_CONFIG` selects another settings file. Use `--force` to reinstall. On Windows, the installed CLI is `bin/unfslop.exe` inside the skill folder.
 
 ## Whole-page design & composition
 

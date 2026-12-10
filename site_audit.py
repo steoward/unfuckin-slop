@@ -387,18 +387,23 @@ def audit_url(
         proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         ws_url = None
         try:
-            deadline = time.time() + 12.0
+            deadline = time.monotonic() + 15.0
             devtools_file = Path(profile) / "DevToolsActivePort"
-            while time.time() < deadline:
-                if devtools_file.is_file():
-                    lines = devtools_file.read_text(encoding="utf-8").splitlines()
-                    if lines:
-                        port = int(lines[0].strip())
-                        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/list", timeout=2) as resp:
-                            targets = json.loads(resp.read())
-                        page_target = next((t for t in targets if t.get("type") == "page"), targets[0])
-                        ws_url = page_target["webSocketDebuggerUrl"]
-                        break
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            while time.monotonic() < deadline:
+                if proc.poll() is not None:
+                    raise RuntimeError(f"Chromium exited before DevTools was ready ({proc.returncode})")
+                try:
+                    port = int(devtools_file.read_text(encoding="utf-8").split("\n", 1)[0])
+                    with opener.open(f"http://127.0.0.1:{port}/json/list", timeout=2) as resp:
+                        targets = json.load(resp)
+                    ws_url = next((target.get("webSocketDebuggerUrl") for target in targets
+                                   if target.get("type") == "page" and target.get("webSocketDebuggerUrl")), None)
+                except (OSError, ValueError):
+                    # Chromium can publish the port before the HTTP target is ready.
+                    pass
+                if ws_url:
+                    break
                 time.sleep(0.15)
             if not ws_url:
                 raise RuntimeError("Timed out waiting for Chromium DevToolsActivePort")

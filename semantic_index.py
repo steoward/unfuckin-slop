@@ -1,5 +1,5 @@
 """EmbeddingGemma 2 retrieval over private text and visual catalog assets."""
-from functools import cache
+from functools import cache, lru_cache
 import hashlib
 from itertools import islice
 import json
@@ -39,16 +39,31 @@ INDEX_VERSION = 2
 PAYLOAD_WINDOW_TOKENS = 384
 VISUAL_WINDOW_SECONDS = 8
 VISUAL_CACHE_VERSION = 2
-DATA_DIR = Path(os.environ.get("UNFSLOP_LIBRARY_DATA", Path(__file__).resolve().parent / "design_showcases"))
-MEDIA_DIR = Path(os.environ.get("UNFSLOP_MEDIA_ROOT", DATA_DIR / "media"))
+DATA_DIR = Path(__file__).resolve().parent / "design_showcases"
+
+
+def data_dir():
+    return Path(os.environ.get("UNFSLOP_LIBRARY_DATA") or DATA_DIR)
+
+
+def media_dir():
+    return Path(os.environ.get("UNFSLOP_MEDIA_ROOT") or data_dir() / "media")
+
+
+def file_identity(path):
+    path = path.resolve()
+    stat = path.stat()
+    return path, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size
+
+
+@lru_cache(maxsize=128)
+def file_sha256(identity):
+    with identity[0].open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def checkpoint_files(root, files):
-    entries = []
-    for path in sorted(files):
-        with path.open("rb") as stream:
-            digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        entries.append((path.relative_to(root).as_posix(), digest))
+    entries = [(path.relative_to(root).as_posix(), file_sha256(file_identity(path))) for path in sorted(files)]
     return hashlib.sha256(json.dumps(entries).encode()).hexdigest()
 
 
@@ -56,11 +71,12 @@ def checkpoint_files(root, files):
 def pinned_files_match(root, file_state):
     for name, size, _, _ in file_state:
         expected = OFFICIAL_MODEL_FILES[name]
-        with (root / name).open("rb") as stream:
-            if len(expected) == 64:
-                actual = hashlib.file_digest(stream, "sha256").hexdigest()
-            else:
-                digest = hashlib.sha1(f"blob {size}\0".encode())
+        path = root / name
+        if len(expected) == 64:
+            actual = file_sha256(file_identity(path))
+        else:
+            digest = hashlib.sha1(f"blob {size}\0".encode())
+            with path.open("rb") as stream:
                 actual = hashlib.file_digest(stream, lambda: digest).hexdigest()
         if actual != expected:
             return False
@@ -68,6 +84,10 @@ def pinned_files_match(root, file_state):
 
 
 def is_pinned_snapshot(root):
+    allowed = OFFICIAL_MODEL_FILES.keys() | {"README.md", "LICENSE", ".gitattributes"}
+    if any(path.relative_to(root).as_posix() not in allowed
+           for path in checkpoint_paths(root)):
+        return False
     try:
         state = [(name, (root / name).stat()) for name in OFFICIAL_MODEL_FILES]
     except FileNotFoundError:
@@ -76,69 +96,110 @@ def is_pinned_snapshot(root):
                                           for name, info in state))
 
 
+def checkpoint_paths(root):
+    return [path for path in root.rglob("*") if path.is_file()
+            and not {".git", ".cache"}.intersection(path.relative_to(root).parts)]
+
+
 def model_key(adapter=True, *, legacy=False):
     source = os.environ.get("UNFSLOP_MODEL") or MODEL_ID
     base = REVISION
     if source != MODEL_ID:
         root = Path(source).resolve()
         if legacy or not is_pinned_snapshot(root):
-            files = [path for path in root.rglob("*") if path.is_file()
-                     and not {".git", ".cache"}.intersection(path.relative_to(root).parts)]
+            files = checkpoint_paths(root)
             if not files:
                 raise FileNotFoundError(f"No local model checkpoint files in {root}")
             base = checkpoint_files(root, files)
     if not adapter or not (location := os.environ.get("UNFSLOP_ADAPTER")):
         return base
     root = Path(location).resolve()
-    files = [root / name for name in ("adapter_model.safetensors", "adapter_model.bin", "adapter_config.json")
-             if (root / name).is_file()]
-    if not (root / "adapter_config.json").is_file() or not any(
-        path.name.startswith("adapter_model.") for path in files
-    ):
+    return hashlib.sha256(f"{base}:{checkpoint_files(root, adapter_files(root))}".encode()).hexdigest()
+
+
+def adapter_files(root):
+    weights = [root / name for name in ("adapter_model.safetensors", "adapter_model.bin")
+               if (root / name).is_file()]
+    config = root / "adapter_config.json"
+    if not config.is_file() or not weights:
         raise FileNotFoundError(f"Missing adapter configuration or weights in {root}")
-    return hashlib.sha256(f"{base}:{checkpoint_files(root, files)}".encode()).hexdigest()
+    return [config, *weights]
 
 
-@cache
-def load_encoder(vision=False, adapter=True):
+def load_encoder(vision=False, adapter=True, *, fresh=False):
+    source = os.environ.get("UNFSLOP_MODEL") or MODEL_ID
+    if source != MODEL_ID:
+        source = str(Path(source).resolve())
+    device = os.environ.get("UNFSLOP_DEVICE") or "auto"
+    location = os.environ.get("UNFSLOP_ADAPTER") if adapter else None
+    adapter_path = str(Path(location).resolve()) if location else None
+    offline = os.environ.get("UNFSLOP_OFFLINE") == "1"
+    if fresh:
+        return create_encoder(source, device, adapter_path, vision, offline)
+    return cached_encoder(source, device, adapter_path, vision, offline, model_key(adapter=adapter))
+
+
+def create_encoder(source, device, adapter_path, vision, offline):
     from sentence_transformers import SentenceTransformer
     import torch
 
-    source = os.environ.get("UNFSLOP_MODEL") or MODEL_ID
+    if source != MODEL_ID and not Path(source).is_dir():
+        raise FileNotFoundError(f"Local model directory not found: {source}")
+    if adapter_path:
+        adapter_files(Path(adapter_path))
     config = {"audio_config": None}
     if not vision:
         config["vision_config"] = None
-    device = os.environ.get("UNFSLOP_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu")
+    if device == "auto":
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    if device.startswith("cuda") and not torch.cuda.is_available():
+        raise ValueError("CUDA is unavailable in this PyTorch installation. Select cpu or install CUDA-enabled PyTorch.")
+    if device == "mps" and not torch.backends.mps.is_available():
+        raise ValueError("MPS is unavailable in this PyTorch installation. Select cpu.")
     if device == "cpu":
         torch.set_num_threads(min(6, os.cpu_count() or 1))
     bf16 = device.startswith("cuda") and torch.cuda.is_bf16_supported(including_emulation=False)
     model = SentenceTransformer(
         source, revision=REVISION if source == MODEL_ID else None, device=device,
+        local_files_only=offline or source != MODEL_ID,
         config_kwargs=config, model_kwargs={"dtype": "bfloat16" if bf16 else "float32"},
     )
     if model[0].model.config.model_type != "embedding_gemma2":
         raise ValueError("The loaded model is not EmbeddingGemma 2")
-    if adapter and (path := os.environ.get("UNFSLOP_ADAPTER")):
-        model.load_adapter(str(Path(path).resolve()))
+    if adapter_path:
+        model.load_adapter(adapter_path)
     return model
 
 
-def query_vectors(queries, reference=None):
+@lru_cache(maxsize=2)
+def cached_encoder(source, device, adapter_path, vision, offline, fingerprint):
+    # Fingerprint is part of the cache key so replacing weights reloads the model.
+    return create_encoder(source, device, adapter_path, vision, offline)
+
+
+def validate_embeddings(vectors, size):
+    if (vectors.shape != (size, DIM) or not np.isfinite(vectors).all()
+            or not np.allclose(np.linalg.norm(vectors, axis=1), 1, atol=1e-3)):
+        raise ValueError("EmbeddingGemma 2 returned invalid or unnormalized vectors")
+    return vectors
+
+
+def query_vectors(queries, reference=None, *, batch_size=16):
     model = load_encoder(vision=reference is not None)
     if reference is None:
-        return model.encode_query(queries, normalize_embeddings=True, show_progress_bar=False)
+        return model.encode_query(queries, batch_size=batch_size, normalize_embeddings=True, show_progress_bar=False)
     from PIL import Image
 
     with Image.open(reference) as image:
         pixels = image.convert("RGB")
     return model.encode(
         [{"text": model.prompts["query"] + query, "image": pixels} for query in queries],
-        normalize_embeddings=True, show_progress_bar=False,
+        batch_size=batch_size, normalize_embeddings=True, show_progress_bar=False,
     )
 
 
 def canonical_rows(pool):
-    return json.loads((DATA_DIR / f"{pool}_meta.json").read_text(encoding="utf-8"))
+    return json.loads((data_dir() / f"{pool}_meta.json").read_text(encoding="utf-8"))
 
 
 def document_text(row):
@@ -209,25 +270,32 @@ class Index(NamedTuple):
 
 
 def index_path(pool):
-    return Path(os.environ.get("UNFSLOP_INDEX_ROOT", DATA_DIR)) / f"{pool}_gemma2.npz"
+    return Path(os.environ.get("UNFSLOP_INDEX_ROOT") or data_dir()) / f"{pool}_gemma2.npz"
 
 
-@cache
 def open_index(pool, *, adapter=True, allow_appended=False):
-    path = index_path(pool)
-    if not path.is_file():
+    try:
+        index_file = file_identity(index_path(pool))
+    except FileNotFoundError:
         return None
+    catalog_file = file_identity(data_dir() / f"{pool}_meta.json")
+    return read_index(index_file, catalog_file, model_key(adapter=adapter), adapter, allow_appended)
+
+
+@lru_cache(maxsize=4)
+def read_index(index_file, catalog_file, checkpoint, adapter, allow_appended):
+    path = index_file[0]
     try:
         with np.load(path, allow_pickle=False) as value:
             version = value["version"].item() if "version" in value else 1
             if version not in (1, INDEX_VERSION):
                 raise ValueError(f"{path.name} has an unsupported index version; rebuild it")
-            rows = canonical_rows(pool)
+            rows = json.loads(catalog_file[0].read_text(encoding="utf-8"))
             if allow_appended and len(value["text"]) < len(rows):
                 rows = rows[:len(value["text"])]
             corpus = row_digest(rows) if version == 1 else index_digest(rows)
             fingerprint = value["model"].item()
-            if fingerprint != model_key(adapter=adapter) and fingerprint != model_key(adapter=adapter, legacy=True):
+            if fingerprint != checkpoint and fingerprint != model_key(adapter=adapter, legacy=True):
                 raise ValueError(f"{path.name} does not match the configured checkpoint; rebuild it")
             if value["corpus"].item() != corpus:
                 raise ValueError(f"{path.name} does not match the configured catalog; rebuild it")
@@ -277,7 +345,6 @@ def configured_index(pool):
     return index
 
 
-@cache
 def retrieval_index(pool):
     index = configured_index(pool)
     if index is None:
@@ -298,7 +365,7 @@ def retrieval_index(pool):
 
 
 def media_path(asset):
-    root = MEDIA_DIR.resolve()
+    root = media_dir().resolve()
     path = (root / asset["path"]).resolve()
     if not path.is_relative_to(root) or not path.is_file():
         raise FileNotFoundError(f"Media file missing from {root}: {asset['path']}")
@@ -462,8 +529,6 @@ def build_index(pool, batch_size, visual_cache=None, *, text_only=False, text_ca
                chunks=chunks, chunk_owners=chunk_owners,
                visual=np.asarray(visual, dtype=np.float32).reshape(-1, DIM),
                owners=owners, asset_indices=asset_indices, starts=starts)
-    open_index.cache_clear()
-    retrieval_index.cache_clear()
     print(f"{path}: {len(rows)} text records, {len(chunks)} payload chunks, "
           f"{len(visual)} visual windows", flush=True)
 

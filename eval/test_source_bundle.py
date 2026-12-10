@@ -101,7 +101,7 @@ class VisualRankingTests(unittest.TestCase):
 
             for deny_access in (False, True):
                 with (self.subTest(deny_access=deny_access),
-                      patch.object(semantic, "MEDIA_DIR", root),
+                      patch.dict("os.environ", {"UNFSLOP_MEDIA_ROOT": str(root)}),
                       patch.object(search, "media_path", side_effect=lookup)):
                     hits = search.rank_catalog("specific layout", 2, rows, lambda: (lambda _: [vector], index),
                                                allow_broad=True, visual_only=True)

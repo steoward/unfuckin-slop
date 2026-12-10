@@ -16,11 +16,9 @@ import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer, ENGLISH_STOP_WORDS
 from sklearn.metrics.pairwise import cosine_similarity
 
-from semantic_index import DATA_DIR, VISUAL_WINDOW_SECONDS, media_path, query_vectors, retrieval_index
+from semantic_index import VISUAL_WINDOW_SECONDS, data_dir, media_path, query_vectors, retrieval_index
 from visual_annotations import annotation_text, window_annotation
 
-META_PATH = DATA_DIR / "showcases_meta.json"
-COMPONENTS_META_PATH = DATA_DIR / "components_meta.json"
 SEMANTIC_WEIGHT = 0.92
 LEXICAL_MINIMUM = 0.05
 
@@ -176,11 +174,11 @@ def load_catalog(path):
 
 
 def load_data():
-    return load_catalog(META_PATH)
+    return load_catalog(data_dir() / "showcases_meta.json")
 
 
 def load_components():
-    return load_catalog(COMPONENTS_META_PATH)
+    return load_catalog(data_dir() / "components_meta.json")
 
 
 def matches_filters(item, source, category, only_3d, only_glass):

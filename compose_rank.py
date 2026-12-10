@@ -1,6 +1,6 @@
 """Rank each requested UI element with the same pinned catalog encoder."""
 
-from functools import cache
+from functools import lru_cache
 import os
 from pathlib import Path
 import re
@@ -9,7 +9,6 @@ import numpy as np
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
 
 import semantic_index as semantic
-from source_bundle import sha256_file
 
 _GENERIC_BOOST_STOPWORDS = frozenset({
     "creative", "landing", "hero", "showcase", "portfolio", "homepage", "website",
@@ -67,24 +66,27 @@ def lexical_scores(rows, queries):
 def pinned_base():
     source = os.environ.get("UNFSLOP_MODEL") or semantic.MODEL_ID
     if source != semantic.MODEL_ID:
-        if sha256_file(Path(source) / "model.safetensors") != semantic.OFFICIAL_MODEL_SHA256:
+        weights = semantic.file_identity(Path(source) / "model.safetensors")
+        if semantic.file_sha256(weights) != semantic.OFFICIAL_MODEL_SHA256:
             raise ValueError("The configured base is not the pinned EmbeddingGemma 2")
     return source
 
 
-@cache
 def retrieval_encoder():
     pinned_base()
     return semantic.load_encoder(vision=False)
 
 
-@cache
 def query_vectors(queries):
-    vectors = retrieval_encoder().encode_query(list(queries), normalize_embeddings=True, show_progress_bar=False)
+    return encode_queries(retrieval_encoder(), queries)
+
+
+@lru_cache(maxsize=1)
+def encode_queries(model, queries):
+    vectors = model.encode_query(list(queries), normalize_embeddings=True, show_progress_bar=False)
     return np.asarray(vectors)
 
 
-@cache
 def indexed_catalog(pool):
     try:
         index = semantic.open_index(pool, allow_appended=True)
