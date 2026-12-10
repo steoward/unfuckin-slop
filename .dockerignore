@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!LICENSE
+!NOTICE.md
+!pyproject.toml
+!uv.lock
+!embeddinggemma.py
+!semantic_index.py
+!visual_annotations.py
+!runtime_setup.py
+!search_design_showcases.py
+!compose_rank.py
+!source_bundle.py

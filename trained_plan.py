@@ -88,7 +88,7 @@ def verified_base(checkpoint, report=None):
 def load_checkpoint_encoder(checkpoint):
     """Load one pinned EmbeddingGemma 2 base and this verified LoRA, privately."""
     verified_base(checkpoint)
-    model = semantic.load_encoder.__wrapped__(vision=False, adapter=False)
+    model = semantic.load_encoder(vision=False, adapter=False, fresh=True)
     if model[0].model.config.model_type != "embedding_gemma2":
         raise ValueError("The loaded base is not EmbeddingGemma 2")
     model.load_adapter(str(checkpoint))

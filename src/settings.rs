@@ -139,8 +139,14 @@ impl Settings {
             }
         }
         if !settings.paths.contains_key("python") {
+            let venv_python = if cfg!(windows) {
+                "Scripts/python.exe"
+            } else {
+                "bin/python"
+            };
             if let Some(python) = environment("UNFSLOP_PYTHON")
                 .map(|value| cwd.join(value))
+                .or_else(|| environment("VIRTUAL_ENV").map(|root| cwd.join(root).join(venv_python)))
                 .filter(|path| path.is_file())
             {
                 settings.paths.insert(

@@ -42,9 +42,8 @@ def catalog_counts(catalog):
 
 
 def check_model(checkpoint, report):
-    import numpy as np
     from compose_rank import pinned_base
-    from semantic_index import DIM, load_encoder
+    from semantic_index import load_encoder, validate_embeddings
     from trained_plan import load_checkpoint_encoder, verified_base
 
     pinned_base()
@@ -53,9 +52,7 @@ def check_model(checkpoint, report):
     model = load_encoder() if checkpoint is None else load_checkpoint_encoder(checkpoint)
     vectors = model.encode_query(["accessible navigation with a collapsible menu"],
                                  normalize_embeddings=True, show_progress_bar=False)
-    if (vectors.shape != (1, DIM) or not np.isfinite(vectors).all()
-            or not np.isclose(np.linalg.norm(vectors[0]), 1, atol=1e-3)):
-        raise ValueError("EmbeddingGemma 2 inference returned an invalid query embedding")
+    validate_embeddings(vectors, 1)
     return model.tokenizer
 
 

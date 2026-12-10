@@ -1,8 +1,8 @@
 # Retrieval evaluation
 
 Run against the configured private catalog. `tests/verify_dataset.py` checks
-record IDs, media paths and vector shapes. `eval/smoke_test.py` exercises the
-official model and optionally accepts `--reference SCREENSHOT`.
+record IDs, media paths and vector shapes. `uv run --locked embeddinggemma check` exercises the official model and
+optionally accepts `--reference SCREENSHOT`.
 
 `eval/evaluate.py` compares lexical, metadata, payload-chunk and hybrid ranking
 over the full configured pool. `hybrid-text` combines lexical and semantic text

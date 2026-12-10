@@ -10,6 +10,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import search_design_showcases as catalog
+from semantic_index import data_dir
 
 CASES = [
     ("motionsites.ai", "3d-character-studio", "mouse controls a character video timeline in a creative studio hero"),
@@ -35,9 +36,8 @@ def main():
         spec = importlib.util.spec_from_file_location("previous_catalog", args.baseline)
         previous = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(previous)
-        for name in ("META_PATH", "COMPONENTS_META_PATH"):
-            if hasattr(catalog, name):
-                setattr(previous, name, getattr(catalog, name))
+        previous.META_PATH = data_dir() / "showcases_meta.json"
+        previous.COMPONENTS_META_PATH = data_dir() / "components_meta.json"
 
     rows_by_pool = {"designs": catalog.load_data(), "components": catalog.load_components()}
     source_to_pool = {s: p for p, sources in catalog.REFERENCE_SOURCES.items() for s in sources}

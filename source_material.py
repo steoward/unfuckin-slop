@@ -10,7 +10,7 @@ import re
 import subprocess
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
-from semantic_index import DATA_DIR, VISUAL_WINDOW_SECONDS, media_path
+from semantic_index import VISUAL_WINDOW_SECONDS, data_dir, media_path
 from prompt_archive import open_prompt_entry
 from source_bundle import open_source_bundle, page_composition
 
@@ -58,7 +58,7 @@ def material_contract(row, kind, full=False):
         result.update(payload=body or None, files=files)
         if origin := row.get("prompt_archive"):
             try:
-                root = Path(os.environ.get("UNFSLOP_PROMPT_ROOT", DATA_DIR / "prompts"))
+                root = Path(os.environ.get("UNFSLOP_PROMPT_ROOT", data_dir() / "prompts"))
                 contents = open_prompt_entry(root, origin)
                 result["original_prompt_entry"] = {**origin, "content": contents, "status": "verified"}
                 if tier == "source_snapshot":
@@ -78,7 +78,7 @@ def material_contract(row, kind, full=False):
         if "upstream_url" in bundle:
             result["source_bundle"]["upstream_url"] = bundle["upstream_url"]
         if full:
-            root = Path(os.environ.get("UNFSLOP_SOURCE_ROOT", DATA_DIR / "sources"))
+            root = Path(os.environ.get("UNFSLOP_SOURCE_ROOT", data_dir() / "sources"))
             try:
                 files, assets = open_source_bundle(bundle, root)
                 if "composition" in bundle:
@@ -105,7 +105,7 @@ def reference_sheet(asset, start):
         return {"path": str(path), "sha256": checksum, "kind": "original_image"}
     from PIL import Image, ImageDraw
     start = max(0.0, float(start))
-    cache = Path(os.environ.get("UNFSLOP_REFERENCE_CACHE", DATA_DIR / ".reference-cache"))
+    cache = Path(os.environ.get("UNFSLOP_REFERENCE_CACHE", data_dir() / ".reference-cache"))
     cache.mkdir(parents=True, exist_ok=True)
     key = f"{checksum}-{int(start * 1000)}-v1"
     target = cache / f"{key}.png"

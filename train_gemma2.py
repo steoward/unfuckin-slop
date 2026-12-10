@@ -13,7 +13,7 @@ import torch.nn.functional as F
 from peft import LoraConfig
 
 from semantic_index import (
-    DATA_DIR, MODEL_ID, OFFICIAL_MODEL_SHA256, REVISION, canonical_rows, document_text, load_encoder,
+    MODEL_ID, OFFICIAL_MODEL_SHA256, REVISION, canonical_rows, data_dir, document_text, load_encoder,
     media_windows, model_key, payload_chunks,
 )
 from training_archive import (
@@ -143,6 +143,8 @@ def training_rows(rows, split_file):
     if split.get("schema_version") != 1 or set(split.get("splits", {})) != {"train", "dev", "test"}:
         raise ValueError("Training splits must have schema version 1 and train, dev and test ID lists")
     by_id = {row["id"]: row for row in rows}
+    if len(by_id) != len(rows):
+        raise ValueError("Canonical record IDs must be unique")
     seen = set()
     for ids in split["splits"].values():
         if not isinstance(ids, list) or not all(isinstance(key, str) for key in ids):
@@ -198,7 +200,7 @@ def main(argv=None, *, on_checkpoint=None):
         if missing and args.train_source:
             parser.error(f"Original implementation bundles are missing for {len(missing)}/{len(rows)} records: "
                          + ", ".join(missing[:10]))
-        root = Path(os.environ.get("UNFSLOP_SOURCE_ROOT", DATA_DIR / "sources"))
+        root = Path(os.environ.get("UNFSLOP_SOURCE_ROOT", data_dir() / "sources"))
         try:
             for row in rows:
                 if not row.get("source_bundle"):

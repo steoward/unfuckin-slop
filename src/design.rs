@@ -29,6 +29,9 @@ const LIBRARY_FILES: &[&str] = &[
     "runtime_setup.py",
     "palette_overlay.py",
     "prompt_archive.py",
+    "embeddinggemma.py",
+    "pyproject.toml",
+    "uv.lock",
     "requirements.txt",
 ];
 

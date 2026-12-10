@@ -39,8 +39,15 @@ INDEX_VERSION = 2
 PAYLOAD_WINDOW_TOKENS = 384
 VISUAL_WINDOW_SECONDS = 8
 VISUAL_CACHE_VERSION = 2
-DATA_DIR = Path(os.environ.get("UNFSLOP_LIBRARY_DATA", Path(__file__).resolve().parent / "design_showcases"))
-MEDIA_DIR = Path(os.environ.get("UNFSLOP_MEDIA_ROOT", DATA_DIR / "media"))
+DATA_DIR = Path(__file__).resolve().parent / "design_showcases"
+
+
+def data_dir():
+    return Path(os.environ.get("UNFSLOP_LIBRARY_DATA") or DATA_DIR)
+
+
+def media_dir():
+    return Path(os.environ.get("UNFSLOP_MEDIA_ROOT") or data_dir() / "media")
 
 
 def checkpoint_files(root, files):
@@ -68,6 +75,10 @@ def pinned_files_match(root, file_state):
 
 
 def is_pinned_snapshot(root):
+    allowed = OFFICIAL_MODEL_FILES.keys() | {"README.md", "LICENSE", ".gitattributes"}
+    if any(path.relative_to(root).as_posix() not in allowed
+           for path in checkpoint_paths(root)):
+        return False
     try:
         state = [(name, (root / name).stat()) for name in OFFICIAL_MODEL_FILES]
     except FileNotFoundError:
@@ -76,14 +87,18 @@ def is_pinned_snapshot(root):
                                           for name, info in state))
 
 
+def checkpoint_paths(root):
+    return [path for path in root.rglob("*") if path.is_file()
+            and not {".git", ".cache"}.intersection(path.relative_to(root).parts)]
+
+
 def model_key(adapter=True, *, legacy=False):
     source = os.environ.get("UNFSLOP_MODEL") or MODEL_ID
     base = REVISION
     if source != MODEL_ID:
         root = Path(source).resolve()
         if legacy or not is_pinned_snapshot(root):
-            files = [path for path in root.rglob("*") if path.is_file()
-                     and not {".git", ".cache"}.intersection(path.relative_to(root).parts)]
+            files = checkpoint_paths(root)
             if not files:
                 raise FileNotFoundError(f"No local model checkpoint files in {root}")
             base = checkpoint_files(root, files)
@@ -99,46 +114,76 @@ def model_key(adapter=True, *, legacy=False):
     return hashlib.sha256(f"{base}:{checkpoint_files(root, files)}".encode()).hexdigest()
 
 
-@cache
-def load_encoder(vision=False, adapter=True):
+def load_encoder(vision=False, adapter=True, *, fresh=False):
+    source = os.environ.get("UNFSLOP_MODEL") or MODEL_ID
+    if source != MODEL_ID:
+        source = str(Path(source).resolve())
+    device = os.environ.get("UNFSLOP_DEVICE") or "auto"
+    location = os.environ.get("UNFSLOP_ADAPTER") if adapter else None
+    adapter_path = str(Path(location).resolve()) if location else None
+    offline = os.environ.get("UNFSLOP_OFFLINE") == "1"
+    load = create_encoder if fresh else cached_encoder
+    return load(source, device, adapter_path, vision, offline)
+
+
+def create_encoder(source, device, adapter_path, vision, offline):
     from sentence_transformers import SentenceTransformer
     import torch
 
-    source = os.environ.get("UNFSLOP_MODEL") or MODEL_ID
+    if source != MODEL_ID and not Path(source).is_dir():
+        raise FileNotFoundError(f"Local model directory not found: {source}")
     config = {"audio_config": None}
     if not vision:
         config["vision_config"] = None
-    device = os.environ.get("UNFSLOP_DEVICE") or ("cuda" if torch.cuda.is_available() else "cpu")
+    if device == "auto":
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    if device.startswith("cuda") and not torch.cuda.is_available():
+        raise ValueError("CUDA is unavailable in this PyTorch installation. Select cpu or install CUDA-enabled PyTorch.")
+    if device == "mps" and not torch.backends.mps.is_available():
+        raise ValueError("MPS is unavailable in this PyTorch installation. Select cpu.")
     if device == "cpu":
         torch.set_num_threads(min(6, os.cpu_count() or 1))
     bf16 = device.startswith("cuda") and torch.cuda.is_bf16_supported(including_emulation=False)
     model = SentenceTransformer(
         source, revision=REVISION if source == MODEL_ID else None, device=device,
+        local_files_only=offline or source != MODEL_ID,
         config_kwargs=config, model_kwargs={"dtype": "bfloat16" if bf16 else "float32"},
     )
     if model[0].model.config.model_type != "embedding_gemma2":
         raise ValueError("The loaded model is not EmbeddingGemma 2")
-    if adapter and (path := os.environ.get("UNFSLOP_ADAPTER")):
-        model.load_adapter(str(Path(path).resolve()))
+    if adapter_path:
+        if not (Path(adapter_path) / "adapter_config.json").is_file():
+            raise FileNotFoundError(f"Adapter configuration not found: {adapter_path}")
+        model.load_adapter(adapter_path, local_files_only=True)
     return model
 
 
-def query_vectors(queries, reference=None):
+cached_encoder = cache(create_encoder)
+
+
+def validate_embeddings(vectors, size):
+    if (vectors.shape != (size, DIM) or not np.isfinite(vectors).all()
+            or not np.allclose(np.linalg.norm(vectors, axis=1), 1, atol=1e-3)):
+        raise ValueError("EmbeddingGemma 2 returned invalid or unnormalized vectors")
+    return vectors
+
+
+def query_vectors(queries, reference=None, *, batch_size=16):
     model = load_encoder(vision=reference is not None)
     if reference is None:
-        return model.encode_query(queries, normalize_embeddings=True, show_progress_bar=False)
+        return model.encode_query(queries, batch_size=batch_size, normalize_embeddings=True, show_progress_bar=False)
     from PIL import Image
 
     with Image.open(reference) as image:
         pixels = image.convert("RGB")
     return model.encode(
         [{"text": model.prompts["query"] + query, "image": pixels} for query in queries],
-        normalize_embeddings=True, show_progress_bar=False,
+        batch_size=batch_size, normalize_embeddings=True, show_progress_bar=False,
     )
 
 
 def canonical_rows(pool):
-    return json.loads((DATA_DIR / f"{pool}_meta.json").read_text(encoding="utf-8"))
+    return json.loads((data_dir() / f"{pool}_meta.json").read_text(encoding="utf-8"))
 
 
 def document_text(row):
@@ -209,7 +254,7 @@ class Index(NamedTuple):
 
 
 def index_path(pool):
-    return Path(os.environ.get("UNFSLOP_INDEX_ROOT", DATA_DIR)) / f"{pool}_gemma2.npz"
+    return Path(os.environ.get("UNFSLOP_INDEX_ROOT") or data_dir()) / f"{pool}_gemma2.npz"
 
 
 @cache
@@ -298,7 +343,7 @@ def retrieval_index(pool):
 
 
 def media_path(asset):
-    root = MEDIA_DIR.resolve()
+    root = media_dir().resolve()
     path = (root / asset["path"]).resolve()
     if not path.is_relative_to(root) or not path.is_file():
         raise FileNotFoundError(f"Media file missing from {root}: {asset['path']}")
