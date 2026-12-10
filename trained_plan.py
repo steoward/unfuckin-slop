@@ -73,7 +73,8 @@ def verified_base(checkpoint, report=None):
     if "base_model_key" in report:
         if report.get("base_model_revision") != semantic.REVISION:
             raise ValueError("The checkpoint does not bind the official EmbeddingGemma 2 revision")
-        if report["base_model_key"] != semantic.model_key(adapter=False):
+        key = report["base_model_key"]
+        if key != semantic.model_key(adapter=False) and key != semantic.model_key(adapter=False, legacy=True):
             raise ValueError("The configured base differs from the base recorded during training")
     else:
         original_base = config.get("base_model_name_or_path")

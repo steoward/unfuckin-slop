@@ -15,7 +15,7 @@ unfslop setup --check
 
 Use `--force` to reinstall. If the binary is outside `PATH`, run it from the installed skill’s `bin/` directory. In Windows PowerShell the command starts with `& "$env:USERPROFILE\.agents\skills\unfuckin-slop\bin\unfslop.exe"` (or `--agent antigravity` for `~/.gemini/antigravity/skills/unfuckin-slop`).
 
-The private catalog contains `showcases_meta.json` and `components_meta.json`. Keep its `sources/` and `prompts/` where the records expect them. Setup saves local defaults for the same OS user. `--model` chooses a pinned local model copy, `--media-root` and `--index-root` connect optional media and indexes. `UNFSLOP_CONFIG` selects another private configuration.
+The private catalog contains `showcases_meta.json` and `components_meta.json`. Keep its `sources/` and `prompts/` where the records expect them. Setup saves local defaults for the same OS user. `--model` chooses a pinned local model copy, `--adapter` connects a retrieval LoRA, and `--media-root` and `--index-root` connect media and indexes. The indexes must match the configured catalog and model weights. `setup --check` encodes a real query and reports each pool’s index coverage. `UNFSLOP_CONFIG` selects another private configuration.
 
 ## Whole-page design & composition
 
@@ -55,6 +55,15 @@ Measured over the full 979-showcase catalog (`motionsites.ai` + `pixlpin.com`) w
 - **3-query independent visual holdout (unseen screenshots)**: multimodal `current` / `gemma2` achieve **P@1 0.6667**, **R@5 1.0000**, **MRR 0.8333**, **nDCG@5 0.8770** vs `lexical` P@1 0.00, MRR 0.1726.
 
 See [`eval/README.md`](eval/README.md) for benchmark rules and evaluation scripts.
+
+## Train and evaluate on Modal
+
+```sh
+python prepare_catalog.py --prompts PROMPTS --output CATALOG --archive-prompts
+uvx --from modal modal run --detach modal_gemma2.py::main --run-name RUN --catalog CATALOG --holdout
+```
+
+Pass `--media-root` for local video and image assets already bound to catalog records and `--use-source --source-root SOURCES` to include verified original source bundles. The run saves checkpoints on the private `unfslop-gemma2-training` Volume. A holdout run compares base and adapter models on the development split, retains the test scores, and builds the indexes with the selected model. Read the artifact paths in `/runs/RUN/result.json` and download them with `modal volume get`. On Windows PowerShell, set `$env:PYTHONUTF8 = "1"` before running the Modal CLI. Pass `--adapter STEP` to `unfslop setup` when `indexed_model` is `adapter`. Use the Modal `benchmark` entry point with separate showcase and component query files to compare the committed checkpoint against the base model on independently written queries. Add `--calibrate` to compare LoRA strengths on the development split and export matching indexes if a trained variant qualifies.
 
 ## Reproduce a specific trained original
 

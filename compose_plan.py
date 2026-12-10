@@ -313,7 +313,7 @@ def run(args, brief, catalogs):
         apply_palettes(entries, palettes_arg)
 
         inference = {
-            "backend": "gemma2_base" if used_model else "lexical",
+            "backend": compose_rank.semantic_backend() if used_model else "lexical",
             "principal_backend": principal_backend,
             "reusable_backend": comp_backend,
             "checkpoint_evidence": False,
@@ -398,7 +398,7 @@ def run(args, brief, catalogs):
 
     used_model = any(name and name.startswith("gemma2") for name in (reference_backend, source_backend, principal_backend))
     inference = {
-        "backend": "gemma2_base" if used_model else "lexical",
+        "backend": compose_rank.semantic_backend() if used_model else "lexical",
         "references_backend": reference_backend, "reusable_backend": source_backend,
         "principal_backend": principal_backend,
         "checkpoint_evidence": False, "record_ids": list(entries),

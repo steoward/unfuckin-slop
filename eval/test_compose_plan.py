@@ -99,7 +99,7 @@ class ComposePlanTests(unittest.TestCase):
 
         with patch("compose_rank.indexed_catalog", return_value=(Index(), {self.grid["id"]: 0})), \
              patch("compose_rank.query_vectors", return_value=np.array([[1., 0]])), \
-             patch("compose_rank.base_encoder", return_value=SimpleNamespace(encode_document=encode)):
+             patch("compose_rank.retrieval_encoder", return_value=SimpleNamespace(encode_document=encode)):
             rows, scores, narrowed = compose_rank.semantic_scores("components", [self.grid, self.field], ["editor"], 2)
         self.assertEqual([row["id"] for row in rows], [self.grid["id"], self.field["id"]])
         np.testing.assert_allclose(scores.ravel(), [.25, .75])

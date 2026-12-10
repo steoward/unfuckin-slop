@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 
 const PATHS: &[(&str, &str)] = &[
     ("checkpoint", "UNFSLOP_CHECKPOINT"),
+    ("adapter", "UNFSLOP_ADAPTER"),
     ("catalog", "UNFSLOP_LIBRARY_DATA"),
     ("source-root", "UNFSLOP_SOURCE_ROOT"),
     ("python", "UNFSLOP_PYTHON"),
@@ -130,6 +131,13 @@ impl Settings {
         } else if settings.path("catalog").is_none() {
             return Err("Pass --catalog DIRECTORY or --checkpoint STEP, or use --check".into());
         }
+        if !settings.paths.contains_key("adapter") {
+            if let Some(adapter) = environment("UNFSLOP_ADAPTER").map(|value| cwd.join(value)) {
+                settings
+                    .paths
+                    .insert("adapter".to_owned(), adapter.to_string_lossy().as_ref().into());
+            }
+        }
         if !settings.paths.contains_key("python") {
             if let Some(python) = environment("UNFSLOP_PYTHON")
                 .map(|value| cwd.join(value))
@@ -205,5 +213,24 @@ impl Settings {
                 path.display()
             )
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn setup_passes_the_retrieval_adapter_to_python() {
+        let args = ["--catalog", ".", "--adapter", "."].map(String::from);
+        let settings = Settings::from_args(&args).unwrap();
+        let adapter = Path::new(settings.path("adapter").unwrap());
+        assert!(adapter.is_absolute());
+        assert!(settings.path("checkpoint").is_none());
+
+        let command = settings.command(false);
+        assert!(command.get_envs().any(|(key, value)| {
+            key == "UNFSLOP_ADAPTER" && value == Some(adapter.as_os_str())
+        }));
     }
 }

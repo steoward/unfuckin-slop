@@ -1,11 +1,12 @@
 """Build a private catalog from supplied source bundles and local media."""
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 import hashlib
 import json
 import re
 import subprocess
 from pathlib import Path
+import unicodedata
 from urllib.parse import parse_qs, urlparse
 
 from visual_annotations import validate_annotation, validate_visual_review
@@ -21,11 +22,33 @@ VIDEO = re.compile(r"https?://[^\s\"'<>\)\x60]+?\.mp4", re.IGNORECASE)
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".mkv"}
 EXTRA_SOURCES = {"collectui.com", "pixlpin.com"}
+WEB_URL = re.compile(r"https?://[^\s`<>()\[\]\"']+")
+WORD = re.compile(r"[^\W_]+")
 
 
 def header_value(header, name):
     match = re.search(rf"(?:^|\|\s*){re.escape(name)}:\s*([^|\n]+)", header, re.MULTILINE)
     return match.group(1).strip() if match else ""
+
+
+def prompt_description(body, fallback):
+    """Collect searchable prose from the opening of a publisher prompt."""
+    description = []
+    in_code = False
+    for line in body.splitlines():
+        line = line.strip()
+        if line.startswith("```"):
+            in_code = not in_code
+            continue
+        if in_code or line.startswith(("#", "<", "npm ", "npx ")):
+            continue
+        line = WEB_URL.sub("", line).strip(" *#_>-`")
+        if len(WORD.findall(line)) < 6:
+            continue
+        description.extend(line.split())
+        if len(description) >= 40:
+            break
+    return " ".join(description[:48]) or fallback
 
 
 def bundle_rows(path, source, pool, archived, *, archive_prompts=False):
@@ -40,7 +63,9 @@ def bundle_rows(path, source, pool, archived, *, archive_prompts=False):
             row["id"] = f"{prefix}{slug}"
         title = title.strip()
         category = header_value(header, "Category") or header_value(header, "Collection")
-        about = header_value(header, "About") or body.split("\n", 1)[0].strip("> ")
+        about = header_value(header, "About")
+        if not about:
+            about = prompt_description(body, title) if pool == "showcases" else body.split("\n", 1)[0].strip("> ")
         install = header_value(header, "Install")
         if install and source == "21st.dev":
             # Keep the canonical instruction where the agent can find it.
@@ -61,6 +86,69 @@ def bundle_rows(path, source, pool, archived, *, archive_prompts=False):
         else:
             row.pop("prompt_archive", None)
         yield row
+
+
+def normalized_words(text):
+    return " ".join(WORD.findall(unicodedata.normalize("NFKC", text).casefold()))
+
+
+def split_keys(row):
+    title = normalized_words(row["title"])
+    if title:
+        yield "title", title
+    description = normalized_words(row.get("description") or "")
+    if len(description.split()) >= 6:
+        yield "description", description
+    if payload := row.get("full_prompt"):
+        yield "payload", hashlib.sha256(" ".join(payload.split()).encode()).hexdigest()
+    if url := row.get("source_url"):
+        yield "source_url", url
+    for asset in row.get("media", []):
+        yield "media", asset["sha256"]
+
+
+def training_splits(rows):
+    """Group duplicate signals transitively before assigning canonical IDs."""
+    representatives = {}
+    parents = {}
+
+    def find(record_id):
+        while record_id != parents[record_id]:
+            parents[record_id] = parents[parents[record_id]]
+            record_id = parents[record_id]
+        return record_id
+
+    for record_id, (_, row) in sorted(rows.items()):
+        parents[record_id] = record_id
+        for key in split_keys(row):
+            other = representatives.setdefault(key, record_id)
+            parents[find(record_id)] = find(other)
+
+    families = defaultdict(list)
+    for record_id in parents:
+        families[find(record_id)].append(record_id)
+    splits = {"train": [], "dev": [], "test": []}
+    for family in families.values():
+        digest = hashlib.sha256("\n".join(family).encode()).digest()
+        bucket = int.from_bytes(digest[:4], "big") % 100
+        subset = "train" if bucket < 80 else "dev" if bucket < 90 else "test"
+        splits[subset].extend(family)
+    return {name: sorted(ids) for name, ids in splits.items()}
+
+
+def classification(rows):
+    classes = defaultdict(Counter)
+    for pool, row in rows.values():
+        labels = {
+            "categories": row.get("category") or "Uncategorized",
+            "pools": pool,
+            "types": (row.get("type") or "unspecified").casefold(),
+            "declared_licenses": (row.get("source_bundle", {}).get("license") or row.get("license")
+                                  or "undeclared").casefold(),
+        }
+        for kind, label in labels.items():
+            classes[kind][label] += 1
+    return {kind: dict(sorted(counts.items())) for kind, counts in sorted(classes.items())}
 
 
 def file_digest(path):
@@ -165,6 +253,7 @@ def main():
         attach_media(args.media_manifest, args.media_root.resolve(), rows)
     if args.source_manifest:
         attach_source_bundles(args.source_manifest, args.source_root.resolve(), rows)
+    splits = training_splits(rows)
     args.output.mkdir(parents=True, exist_ok=True)
     for pool in ("showcases", "components"):
         selected = [row for group, row in rows.values() if group == pool]
@@ -178,7 +267,13 @@ def main():
         "annotated_assets": sum("annotation" in asset for _, row in rows.values() for asset in row.get("media", [])),
         "source_bundles": sum(bool(row.get("source_bundle")) for _, row in rows.values()),
         "original_prompt_entries": sum(bool(row.get("prompt_archive")) for _, row in rows.values()),
+        "tagged_records": sum(bool(row.get("tags")) for _, row in rows.values()),
+        "classification": classification(rows),
+        "splits": {name: len(ids) for name, ids in splits.items()},
     }
+    (args.output / "training-splits.json").write_text(
+        json.dumps({"schema_version": 1, "splits": splits}, indent=2), encoding="utf-8",
+    )
     (args.output / "coverage.json").write_text(json.dumps(coverage, indent=2), encoding="utf-8")
     print(json.dumps(coverage, indent=2))
 

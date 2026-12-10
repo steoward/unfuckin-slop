@@ -31,7 +31,7 @@ class FixtureEncoder:
         assert skip_special_tokens
         return " ".join(tokens)
 
-    def encode_document(self, texts, *, normalize_embeddings, batch_size, show_progress_bar):
+    def encode_document(self, texts, *, normalize_embeddings, show_progress_bar, batch_size=16):
         assert normalize_embeddings
         self.calls.append(list(texts))
         vectors = np.zeros((len(texts), semantic.DIM), dtype=np.float32)
@@ -76,6 +76,23 @@ class PayloadRetrievalTests(unittest.TestCase):
         semantic.open_index.cache_clear()
         with self.assertRaisesRegex(ValueError, "rebuild"):
             semantic.open_index("showcases")
+
+    def test_compatible_prefix_encodes_appended_rows(self):
+        encoder = FixtureEncoder()
+        self.addCleanup(semantic.retrieval_index.cache_clear)
+        with patch.object(semantic, "load_encoder", return_value=encoder):
+            semantic.build_index("showcases", batch_size=2)
+            self.rows.append({"id": "appended", "title": "Other", "full_prompt": "needle"})
+            self.save_catalog()
+            index = semantic.retrieval_index("showcases")
+        np.testing.assert_array_equal(index.chunk_owners, [0, 0, 2, 3])
+        np.testing.assert_array_equal(index.rank_text([0, 1, 2, 3], self.query), [1, 1, 0, 1])
+
+    def test_adapter_without_index_fails_explicitly(self):
+        self.addCleanup(semantic.retrieval_index.cache_clear)
+        with patch.dict(os.environ, {"UNFSLOP_ADAPTER": str(self.catalog.parent)}):
+            with self.assertRaisesRegex(FileNotFoundError, "Missing adapter index"):
+                semantic.retrieval_index("showcases")
 
     def test_legacy_index_keeps_metadata_ranking(self):
         encoder = FixtureEncoder()

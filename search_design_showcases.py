@@ -16,7 +16,7 @@ import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer, ENGLISH_STOP_WORDS
 from sklearn.metrics.pairwise import cosine_similarity
 
-from semantic_index import DATA_DIR, VISUAL_WINDOW_SECONDS, media_path, open_index, query_vectors
+from semantic_index import DATA_DIR, VISUAL_WINDOW_SECONDS, media_path, query_vectors, retrieval_index
 from visual_annotations import annotation_text, window_annotation
 
 META_PATH = DATA_DIR / "showcases_meta.json"
@@ -26,12 +26,12 @@ LEXICAL_MINIMUM = 0.05
 
 
 def _load_semantic():
-    index = open_index("showcases")
+    index = retrieval_index("showcases")
     return (query_vectors, index) if index is not None else (None, None)
 
 
 def _load_semantic_components():
-    index = open_index("components")
+    index = retrieval_index("components")
     return (query_vectors, index) if index is not None else (None, None)
 
 
@@ -521,8 +521,11 @@ def main():
     filters = dict(filter_3d=args.three_d, filter_liquid_glass=args.liquid_glass,
                    category_filter=args.category, source_filter=args.source)
     if args.evidence:
-        result = reference_evidence(query, args.pool, limit=3 if args.limit is None else args.limit,
-                                    **filters)
+        try:
+            result = reference_evidence(query, args.pool, limit=3 if args.limit is None else args.limit,
+                                        **filters)
+        except (ImportError, OSError, ValueError, RuntimeError) as exc:
+            result = {"status": "unavailable", "backend": None, "references": [], "reason": str(exc)}
         print(json.dumps(result, ensure_ascii=False))
         return
 

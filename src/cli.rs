@@ -246,6 +246,9 @@ fn design_cmd(flags: Flags) -> i32 {
         None => design::brief(&Library::load(), &task, pool, source),
     };
     println!("{}", serde_json::to_string_pretty(&packet).expect("JSON value"));
+    if packet["evidence"]["status"] == "unavailable" {
+        return 2;
+    }
     0
 }
 
@@ -582,7 +585,8 @@ fn print_help() {
         "unfuckin-slop \u{00b7} model-ranked UI library for coding agents
 
 USAGE
-  unfslop setup [--catalog DIRECTORY] [--checkpoint DIRECTORY] [--source-root DIRECTORY]
+  unfslop setup [--catalog DIRECTORY] [--adapter DIRECTORY] [--checkpoint DIRECTORY]
+                [--source-root DIRECTORY]
                 [--python EXECUTABLE] [--model DIRECTORY] [--media-root DIRECTORY] [--index-root DIRECTORY]
   unfslop setup --check
   unfslop compose \"<brief>\" [--blueprint ID] [--section NAME=QUERY]... [--pick NAME=ID]...

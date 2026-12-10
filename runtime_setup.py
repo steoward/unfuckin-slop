@@ -42,27 +42,39 @@ def catalog_counts(catalog):
 
 
 def check_model(checkpoint, report):
-    from sentence_transformers import SentenceTransformer
-    from transformers import AutoConfig, AutoTokenizer
-    from semantic_index import MODEL_ID, REVISION
+    import numpy as np
     from compose_rank import pinned_base
+    from semantic_index import DIM, load_encoder
+    from trained_plan import load_checkpoint_encoder, verified_base
 
-    methods = ("encode_query", "encode_document") + (("load_adapter",) if checkpoint is not None else ())
-    if not all(callable(getattr(SentenceTransformer, method, None)) for method in methods):
-        raise ImportError("The installed Sentence Transformers package lacks required retrieval methods")
+    pinned_base()
     if checkpoint is not None:
-        from peft import PeftConfig
-        from trained_plan import verified_base
-        base = verified_base(checkpoint, report)
-        PeftConfig.from_pretrained(str(checkpoint))
-    else:
-        base = pinned_base()
-    options = {"revision": REVISION} if base == MODEL_ID else {"local_files_only": True}
-    if AutoConfig.from_pretrained(base, **options).model_type != "embedding_gemma2":
-        raise ValueError("The configured base is not EmbeddingGemma 2")
-    # Check the usable training chunks with the real tokenizer. Inference itself
-    # first loads the model weights when running a strict plan.
-    return AutoTokenizer.from_pretrained(base, **options)
+        verified_base(checkpoint, report)
+    model = load_encoder() if checkpoint is None else load_checkpoint_encoder(checkpoint)
+    vectors = model.encode_query(["accessible navigation with a collapsible menu"],
+                                 normalize_embeddings=True, show_progress_bar=False)
+    if (vectors.shape != (1, DIM) or not np.isfinite(vectors).all()
+            or not np.isclose(np.linalg.norm(vectors[0]), 1, atol=1e-3)):
+        raise ValueError("EmbeddingGemma 2 inference returned an invalid query embedding")
+    return model.tokenizer
+
+
+def retrieval_status(counts):
+    from semantic_index import configured_index
+
+    adapter = os.environ.get("UNFSLOP_ADAPTER")
+    pools = {}
+    for pool, rows in counts.items():
+        index = configured_index(pool) if rows else None
+        indexed = len(index.text) if index is not None else 0
+        pools[pool] = {
+            "status": ("empty" if not rows else "lexical" if index is None
+                       else "indexed_with_live_append" if indexed < rows else "indexed"),
+            "indexed_records": indexed,
+            "payload_chunks": len(index.chunks) if index is not None and index.chunks is not None else 0,
+            "visual_windows": len(index.visual) if index is not None else 0,
+        }
+    return {"adapter": adapter, "pools": pools}
 
 
 def validate_setup():
@@ -73,11 +85,11 @@ def validate_setup():
     if os.environ.get("UNFSLOP_SOURCE_ROOT"):
         configured_directory("UNFSLOP_SOURCE_ROOT", "source")
     counts = catalog_counts(catalog)
-    model_check = {"id": MODEL_ID, "revision": REVISION, "check": "tokenizer"}
+    model_check = {"id": MODEL_ID, "revision": REVISION, "check": "query_embedding"}
     if not os.environ.get("UNFSLOP_CHECKPOINT"):
         check_model(None, None)
         return {"status": "ready", "catalog": counts, "trained": {"component": 0, "page": 0},
-                "checkpoint_step": None, "model": model_check}
+                "checkpoint_step": None, "model": model_check, "retrieval": retrieval_status(counts)}
     checkpoint = configured_directory("UNFSLOP_CHECKPOINT", "training checkpoint")
     try:
         rows, coverage, report, _ = verified_checkpoint(checkpoint)
@@ -106,12 +118,15 @@ def validate_setup():
             trained[scope] += 1
     if not any(trained.values()):
         raise ValueError("The checkpoint does not cover a verified original page or component implementation")
+    if os.environ.get("UNFSLOP_ADAPTER"):
+        check_model(None, None)
     return {
         "status": "ready",
         "catalog": counts,
         "trained": trained,
         "checkpoint_step": report["step"],
         "model": model_check,
+        "retrieval": retrieval_status(counts),
     }
 
 

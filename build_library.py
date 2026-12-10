@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import design_system
 import search_design_showcases as search
-from semantic_index import canonical_rows
+from semantic_index import canonical_rows, retrieval_index
 from source_material import material_contract, full_evidence
 from delivery_packet import export_packet
 
@@ -161,7 +161,7 @@ def browse(args, catalogs, query):
         candidates = [row for row in rows if search.matches_filters(
             row, args.source, args.category, False, False)]
         if args.reference:
-            index = search.open_index("components" if pool == "components" else "showcases")
+            index = retrieval_index("components" if pool == "components" else "showcases")
             if index is None or not index.visual.size:
                 provenance[pool] = "no_visual_index"
                 continue
@@ -227,7 +227,7 @@ def build_plan(args, catalogs, brief):
     # The retrieved blueprint owns composition; supplementary slots are explicit.
     sections = args.section or [("hero", DEFAULT_SECTIONS["hero"])]
     queries = [brief, *(f"{query} for {brief}" for _, query in sections)]
-    indexed = search.open_index("showcases") is not None or search.open_index("components") is not None
+    indexed = retrieval_index("showcases") is not None or retrieval_index("components") is not None
     vectors = dict(zip(queries, search.query_vectors(queries))) if indexed else {}
     selected_ids = set()
 
@@ -423,7 +423,7 @@ def main():
         from compose_plan import run
         try:
             result = run(args, query, catalogs)
-        except (OSError, ValueError, KeyError, TypeError) as exc:
+        except (ImportError, OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
             parser.error(str(exc))
         print(json.dumps(result, ensure_ascii=False, allow_nan=False))
         return
