@@ -89,3 +89,21 @@ fn doctor_reports_library_status() {
     assert!(lib.total_tokens() > 10000);
 }
 
+#[test]
+fn design_surfaces_an_unavailable_retriever_in_json_and_exit_status() {
+    let missing = std::env::temp_dir().join(format!("unfslop-missing-{}", std::process::id()));
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_unfslop"))
+        .args(["design", "timeline for field recordings"])
+        .env("UNFSLOP_CONFIG", missing.join("config.json"))
+        .env("UNFSLOP_DESIGN_LIBRARY", &missing)
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(2));
+    let packet: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(packet["evidence"]["status"], "unavailable");
+    assert!(packet["evidence"]["reason"]
+        .as_str()
+        .unwrap()
+        .contains("UNFSLOP_DESIGN_LIBRARY"));
+}

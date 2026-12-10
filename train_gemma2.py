@@ -1,6 +1,6 @@
 """Fit a domain LoRA for EmbeddingGemma 2 using text and local visual assets."""
 import argparse
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 import hashlib
 import json
 import os
@@ -50,9 +50,24 @@ def encode(model, values, prompt=None):
     return F.normalize(model(features)["sentence_embedding"].float(), dim=-1)
 
 
-def batches(rows, tokenizer, use_media, batch_size, source_files):
+def interleaved_examples(rows, tokenizer, use_media, source_files, batch_size):
+    # Limit open video decoders and seek to use a different record in each batch slot.
+    group_size = batch_size * 4
+    for start in range(0, len(rows), group_size):
+        streams = deque(training_examples([row], tokenizer, use_media, source_files)
+                        for row in rows[start:start + group_size])
+        while streams:
+            stream = streams.popleft()
+            if (example := next(stream, None)) is not None:
+                streams.append(stream)
+                yield example
+
+
+def batches(rows, tokenizer, use_media, batch_size, source_files, *, balanced=False):
     pending = defaultdict(list)
-    for kind, record_id, query, value, unit in training_examples(rows, tokenizer, use_media, source_files):
+    examples = (interleaved_examples(rows, tokenizer, use_media, source_files, batch_size) if balanced
+                else training_examples(rows, tokenizer, use_media, source_files))
+    for kind, record_id, query, value, unit in examples:
         batch = pending[kind]
         batch.append((record_id, query, value, unit))
         if len(batch) == batch_size:
@@ -123,7 +138,24 @@ def checkpoint(model, optimizer, output, step, counts, covered, signature, epoch
     return folder
 
 
-def main():
+def training_rows(rows, split_file):
+    split = json.loads(split_file.read_text(encoding="utf-8"))
+    if split.get("schema_version") != 1 or set(split.get("splits", {})) != {"train", "dev", "test"}:
+        raise ValueError("Training splits must have schema version 1 and train, dev and test ID lists")
+    by_id = {row["id"]: row for row in rows}
+    seen = set()
+    for ids in split["splits"].values():
+        if not isinstance(ids, list) or not all(isinstance(key, str) for key in ids):
+            raise ValueError("Splits must contain canonical record IDs")
+        if len(set(ids)) != len(ids) or seen.intersection(ids):
+            raise ValueError("Training, development and test IDs must be unique and disjoint")
+        seen.update(ids)
+    if seen != by_id.keys():
+        raise ValueError("Training splits must assign every canonical record ID exactly once")
+    return [by_id[key] for key in split["splits"]["train"]]
+
+
+def main(argv=None, *, on_checkpoint=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--batch-size", type=int, default=4)
@@ -133,13 +165,22 @@ def main():
     parser.add_argument("--limit", type=int, help="Bound the smoke-test corpus")
     parser.add_argument("--steps", type=int, help="Bound the smoke-test steps")
     parser.add_argument("--text-only", action="store_true")
-    parser.add_argument("--train-source", action="store_true", help="Require and train on verified original source files")
-    args = parser.parse_args()
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--train-source", action="store_true", help="Require and train on verified original source files")
+    source.add_argument("--train-available-source", action="store_true", help="Train on verified original sources where supplied")
+    parser.add_argument("--training-splits", type=Path, help="Train on the train IDs and leave dev/test IDs untouched")
+    parser.add_argument("--balanced-batches", action="store_true", help="Interleave record payloads within contrastive batches")
+    args = parser.parse_args(argv)
     if min(args.batch_size, args.epochs, args.save_every) < 1:
         parser.error("batch size, epochs and checkpoint interval must be positive")
     if any(value is not None and value < 1 for value in (args.limit, args.steps)):
         parser.error("limit and steps must be positive")
     rows = canonical_rows("showcases") + canonical_rows("components")
+    if args.training_splits:
+        try:
+            rows = training_rows(rows, args.training_splits)
+        except (OSError, TypeError, ValueError, KeyError) as error:
+            parser.error(str(error))
     if args.limit:
         rows = rows[:args.limit]
     if len(rows) < 2:
@@ -152,14 +193,16 @@ def main():
     except ValueError as error:
         parser.error(str(error))
     source_files = {}
-    if args.train_source:
+    if args.train_source or args.train_available_source:
         missing = [row["id"] for row in rows if not row.get("source_bundle")]
-        if missing:
+        if missing and args.train_source:
             parser.error(f"Original implementation bundles are missing for {len(missing)}/{len(rows)} records: "
                          + ", ".join(missing[:10]))
         root = Path(os.environ.get("UNFSLOP_SOURCE_ROOT", DATA_DIR / "sources"))
         try:
             for row in rows:
+                if not row.get("source_bundle"):
+                    continue
                 files, _ = open_source_bundle(row["source_bundle"], root)
                 selected = [file for file in files if file.get("build_input", True) and file["content"].strip()]
                 if not selected:
@@ -173,8 +216,10 @@ def main():
     local_weights = Path(model_source) / "model.safetensors"
     if model_source == MODEL_ID or (local_weights.is_file() and sha256_file(local_weights) == OFFICIAL_MODEL_SHA256):
         base_model["base_model_revision"] = REVISION
-    if args.train_source:
+    if args.train_source or source_files:
         signature = hashlib.sha256(f"source-training-v1:{signature}:{','.join(archive_rows.values())}".encode()).hexdigest()
+    if args.balanced_batches:
+        signature = hashlib.sha256(f"balanced-text-v1:{signature}".encode()).hexdigest()
     step, start_epoch, resume_batch = 0, 0, 0
     counts = Counter()
     covered = defaultdict(set)
@@ -228,7 +273,9 @@ def main():
         rng = random.Random(124 + epoch)
         rng.shuffle(ordered)
         decoys = [(row["id"], document_text(row)) for row in ordered]
-        for ordinal, (kind, batch) in enumerate(batches(ordered, tokenizer, use_media, args.batch_size, source_files)):
+        epoch_batches = batches(ordered, tokenizer, use_media, args.batch_size, source_files,
+                                balanced=args.balanced_batches)
+        for ordinal, (kind, batch) in enumerate(epoch_batches):
             coverage_units(kind, batch, expected)
             if epoch == start_epoch and ordinal < resume_batch:
                 # The matching legacy training signature proves these skipped batches ran.
@@ -236,9 +283,11 @@ def main():
                 continue
             positives = {item[0] for item in batch}
             # Cycle through decoys deterministically across restarts.
-            negative = next(((row_id, text) for offset in range(len(decoys))
-                             for row_id, text in [decoys[(ordinal + offset) % len(decoys)]]
-                             if row_id not in positives), None)
+            negative = None
+            if not args.balanced_batches or kind != "text" or len(positives) == 1:
+                negative = next(((row_id, text) for offset in range(len(decoys))
+                                 for row_id, text in [decoys[(ordinal + offset) % len(decoys)]]
+                                 if row_id not in positives), None)
             optimizer.zero_grad(set_to_none=True)
             loss = train_step(model, batch, kind, negative[1] if negative is not None else None)
             if not torch.isfinite(loss):
@@ -257,6 +306,8 @@ def main():
             if stopping or step % args.save_every == 0:
                 checkpoint(model, optimizer, args.output, step, counts, covered, signature, epoch, ordinal + 1,
                            archive_rows=archive_rows, catalog_sha256=catalog_sha256, base_model=base_model)
+                if on_checkpoint is not None:
+                    on_checkpoint()
             if stopping:
                 return
     missing = {kind: len(units - covered[kind]) for kind, units in expected.items()
@@ -265,6 +316,8 @@ def main():
         raise RuntimeError(f"Training finished with missing corpus entries: {missing}")
     final = checkpoint(model, optimizer, args.output, step, counts, covered, signature, args.epochs, 0,
                        archive_rows=archive_rows, catalog_sha256=catalog_sha256, base_model=base_model, final=True)
+    if on_checkpoint is not None:
+        on_checkpoint()
     print(f"Training complete: {final}; examples={dict(counts)}", flush=True)
 
 

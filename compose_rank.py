@@ -73,29 +73,27 @@ def pinned_base():
 
 
 @cache
-def base_encoder():
+def retrieval_encoder():
     pinned_base()
-    model = semantic.load_encoder(vision=False, adapter=False)
-    if model[0].model.config.model_type != "embedding_gemma2":
-        raise ValueError("The loaded type is not EmbeddingGemma 2")
-    return model
+    return semantic.load_encoder(vision=False)
 
 
 @cache
 def query_vectors(queries):
-    vectors = base_encoder().encode_query(list(queries), normalize_embeddings=True, show_progress_bar=False)
+    vectors = retrieval_encoder().encode_query(list(queries), normalize_embeddings=True, show_progress_bar=False)
     return np.asarray(vectors)
 
 
 @cache
 def indexed_catalog(pool):
     try:
-        index = semantic.open_index(pool, adapter=False, allow_appended=True)
+        index = semantic.open_index(pool, allow_appended=True)
         if index is not None:
             rows = semantic.canonical_rows(pool)[:len(index.text)]
             return index, {row["id"]: i for i, row in enumerate(rows)}
     except (OSError, ValueError, KeyError, TypeError):
-        pass
+        if os.environ.get("UNFSLOP_ADAPTER"):
+            raise
     return None, {}
 
 
@@ -120,11 +118,17 @@ def semantic_scores(pool, records, queries, limit):
         per_query = max(32, limit * 4)
         indices = np.argsort(-lexical, axis=0, kind="stable")[:per_query, :]
         candidates = [candidates[i] for i in sorted(set(indices.ravel()))]
-    model = base_encoder()
+    model = retrieval_encoder()
     documents = [semantic.document_text(row) for row in candidates]
     encoded = model.encode_document(documents, normalize_embeddings=True, show_progress_bar=False)
     scores = np.asarray(encoded) @ vectors.T
     return indexed + candidates, np.concatenate((indexed_scores, scores), axis=0), narrowed
+
+
+def semantic_backend(narrowed=False):
+    if os.environ.get("UNFSLOP_ADAPTER"):
+        return "gemma2_adapter_rerank" if narrowed else "gemma2_adapter"
+    return "gemma2_rerank" if narrowed else "gemma2_base"
 
 
 def rank_slots(catalogs, queries, limit):
@@ -139,8 +143,10 @@ def rank_slots(catalogs, queries, limit):
             candidates, scores, narrowed = semantic_scores(pool, records, queries, limit)
             if scores.shape != (len(candidates), len(queries)) or not np.isfinite(scores).all():
                 raise ValueError("Invalid similarity scores")
-            backend = "gemma2_rerank" if narrowed else "gemma2_base"
+            backend = semantic_backend(narrowed)
         except (ImportError, OSError, ValueError, KeyError, TypeError, RuntimeError):
+            if os.environ.get("UNFSLOP_ADAPTER"):
+                raise
             candidates, scores = records, lex_matrix
             backend = "lexical"
         backends.add(backend)
@@ -176,5 +182,5 @@ def rank_slots(catalogs, queries, limit):
     elif "lexical" in backends:
         backend = "gemma2_with_lexical"
     else:
-        backend = "gemma2_rerank" if "gemma2_rerank" in backends else "gemma2_base"
+        backend = semantic_backend(any(name.endswith("_rerank") for name in backends))
     return backend, final_ranked

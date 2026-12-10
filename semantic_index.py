@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from typing import NamedTuple
+from zipfile import BadZipFile
 
 import numpy as np
 
@@ -16,6 +17,23 @@ from visual_annotations import annotation_text
 MODEL_ID = "google/embeddinggemma-2"
 REVISION = "f9972ac22e696a105c482202646979e33e4b5a1e"
 OFFICIAL_MODEL_SHA256 = "197a32965d4b1105faf060417baa899e193fb73cd401f42ec9295234d5553d79"
+# Git blob IDs and LFS SHA-256 IDs from the pinned Hub revision. Local copies
+# can use indexes produced on a different machine after these files match.
+OFFICIAL_MODEL_FILES = {
+    "1_Pooling/config.json": "2730fc1de168630e474c4066987f46d091de2189",
+    "2_Normalize/config.json": "8babba92405167e8718211dc51f44fb117e423e4",
+    "chat_template.jinja": "8df4ab8961aa08b66b470c5adbdc51374aabb63b",
+    "config.json": "dc524b2cbef566d66d8533c67dc68a6a8f5d340a",
+    "config_sentence_transformers.json": "ba7dd4d5481cbaf271d5e8d1ad4271c5a45d2fd7",
+    "model.safetensors": OFFICIAL_MODEL_SHA256,
+    "modules.json": "1ab20c8ab29b8338488b415e5c09af14b742fe3d",
+    "preprocessor_config.json": "4adff307a29874c969eda7edb5d3f07faaef879d",
+    "processor_config.json": "63043a5a2fd2e25a2fc5336fcdaf24e515d12289",
+    "sentence_bert_config.json": "b3b98f8308641875fca1e4ddbfae5f38996bb54f",
+    "tokenizer.json": "4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4",
+    "tokenizer.model": "e594c8a90eb08d8bda498ff4747977dc827ae0c3c56b5c0d41a605a22d02ef03",
+    "tokenizer_config.json": "a9afd12fb3ca2c418fd405320ace85ad46748d03",
+}
 DIM = 768
 INDEX_VERSION = 2
 PAYLOAD_WINDOW_TOKENS = 384
@@ -34,23 +52,50 @@ def checkpoint_files(root, files):
     return hashlib.sha256(json.dumps(entries).encode()).hexdigest()
 
 
-def model_key(adapter=True):
+@cache
+def pinned_files_match(root, file_state):
+    for name, size, _, _ in file_state:
+        expected = OFFICIAL_MODEL_FILES[name]
+        with (root / name).open("rb") as stream:
+            if len(expected) == 64:
+                actual = hashlib.file_digest(stream, "sha256").hexdigest()
+            else:
+                digest = hashlib.sha1(f"blob {size}\0".encode())
+                actual = hashlib.file_digest(stream, lambda: digest).hexdigest()
+        if actual != expected:
+            return False
+    return True
+
+
+def is_pinned_snapshot(root):
+    try:
+        state = [(name, (root / name).stat()) for name in OFFICIAL_MODEL_FILES]
+    except FileNotFoundError:
+        return False
+    return pinned_files_match(root, tuple((name, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+                                          for name, info in state))
+
+
+def model_key(adapter=True, *, legacy=False):
     source = os.environ.get("UNFSLOP_MODEL") or MODEL_ID
     base = REVISION
     if source != MODEL_ID:
         root = Path(source).resolve()
-        files = [path for path in root.rglob("*") if path.is_file()
-                 and not {".git", ".cache"}.intersection(path.relative_to(root).parts)]
-        if not files:
-            raise FileNotFoundError(f"No local model checkpoint files in {root}")
-        base = checkpoint_files(root, files)
+        if legacy or not is_pinned_snapshot(root):
+            files = [path for path in root.rglob("*") if path.is_file()
+                     and not {".git", ".cache"}.intersection(path.relative_to(root).parts)]
+            if not files:
+                raise FileNotFoundError(f"No local model checkpoint files in {root}")
+            base = checkpoint_files(root, files)
     if not adapter or not (location := os.environ.get("UNFSLOP_ADAPTER")):
         return base
     root = Path(location).resolve()
     files = [root / name for name in ("adapter_model.safetensors", "adapter_model.bin", "adapter_config.json")
              if (root / name).is_file()]
-    if not any(path.name.startswith("adapter_model.") for path in files):
-        raise FileNotFoundError(f"No adapter weights in {root}")
+    if not (root / "adapter_config.json").is_file() or not any(
+        path.name.startswith("adapter_model.") for path in files
+    ):
+        raise FileNotFoundError(f"Missing adapter configuration or weights in {root}")
     return hashlib.sha256(f"{base}:{checkpoint_files(root, files)}".encode()).hexdigest()
 
 
@@ -71,8 +116,10 @@ def load_encoder(vision=False, adapter=True):
         source, revision=REVISION if source == MODEL_ID else None, device=device,
         config_kwargs=config, model_kwargs={"dtype": "bfloat16" if bf16 else "float32"},
     )
+    if model[0].model.config.model_type != "embedding_gemma2":
+        raise ValueError("The loaded model is not EmbeddingGemma 2")
     if adapter and (path := os.environ.get("UNFSLOP_ADAPTER")):
-        model.load_adapter(path)
+        model.load_adapter(str(Path(path).resolve()))
     return model
 
 
@@ -170,18 +217,84 @@ def open_index(pool, *, adapter=True, allow_appended=False):
     path = index_path(pool)
     if not path.is_file():
         return None
-    with np.load(path, allow_pickle=False) as value:
-        version = value["version"].item() if "version" in value else 1
-        if version not in (1, INDEX_VERSION):
-            raise ValueError(f"{path.name} has an unsupported index version; rebuild it")
-        rows = canonical_rows(pool)
-        if allow_appended and len(value["text"]) < len(rows):
-            rows = rows[:len(value["text"])]
-        corpus = row_digest(rows) if version == 1 else index_digest(rows)
-        if value["model"].item() != model_key(adapter=adapter) or value["corpus"].item() != corpus:
-            raise ValueError(f"{path.name} does not match the configured checkpoint or catalog; rebuild it")
-        fields = Index._fields[:5] if version == 1 else Index._fields
-        return Index(*(value[name] for name in fields))
+    try:
+        with np.load(path, allow_pickle=False) as value:
+            version = value["version"].item() if "version" in value else 1
+            if version not in (1, INDEX_VERSION):
+                raise ValueError(f"{path.name} has an unsupported index version; rebuild it")
+            rows = canonical_rows(pool)
+            if allow_appended and len(value["text"]) < len(rows):
+                rows = rows[:len(value["text"])]
+            corpus = row_digest(rows) if version == 1 else index_digest(rows)
+            fingerprint = value["model"].item()
+            if fingerprint != model_key(adapter=adapter) and fingerprint != model_key(adapter=adapter, legacy=True):
+                raise ValueError(f"{path.name} does not match the configured checkpoint; rebuild it")
+            if value["corpus"].item() != corpus:
+                raise ValueError(f"{path.name} does not match the configured catalog; rebuild it")
+            fields = Index._fields[:5] if version == 1 else Index._fields
+            index = Index(*(value[name] for name in fields))
+    except (BadZipFile, EOFError, KeyError) as exc:
+        raise ValueError(f"{path.name} contains an unreadable index; rebuild it") from exc
+    validate_index(path, rows, index)
+    return index
+
+
+def validate_index(path, rows, index):
+    def fail():
+        raise ValueError(f"{path.name} contains invalid embedding data; rebuild it")
+
+    for vectors in (index.text, index.visual, index.chunks):
+        if vectors is not None and (vectors.ndim != 2 or vectors.shape[1] != DIM
+                                    or vectors.dtype.kind != "f" or not np.isfinite(vectors).all()):
+            fail()
+    if len(index.text) != len(rows):
+        fail()
+    for keys, length, maximum in (
+        (index.owners, len(index.visual), len(rows)),
+        (index.asset_indices, len(index.visual), max((len(row.get("media", [])) for row in rows), default=0)),
+        (index.chunk_owners, 0 if index.chunks is None else len(index.chunks), len(rows)),
+    ):
+        if keys is None and length == 0:
+            continue
+        if keys is None or keys.shape != (length,) or (length and (keys.dtype.kind not in "iu" or keys.min() < 0
+                                                  or keys.max() >= maximum)):
+            fail()
+    if index.starts.shape != (len(index.visual),) or index.starts.dtype.kind not in "fiu" or (
+        not np.isfinite(index.starts).all() or np.any(index.starts < 0)
+    ):
+        fail()
+    if any(asset >= len(rows[owner].get("media", []))
+           for owner, asset in zip(index.owners, index.asset_indices)):
+        fail()
+
+
+def configured_index(pool):
+    index = open_index(pool, allow_appended=True)
+    if index is None and (os.environ.get("UNFSLOP_ADAPTER") or os.environ.get("UNFSLOP_INDEX_ROOT")):
+        if canonical_rows(pool):
+            reason = "adapter index" if os.environ.get("UNFSLOP_ADAPTER") else "index"
+            raise FileNotFoundError(f"Missing {reason} {index_path(pool)}; rebuild it with the configured model")
+    return index
+
+
+@cache
+def retrieval_index(pool):
+    index = configured_index(pool)
+    if index is None:
+        return None
+    rows = canonical_rows(pool)[len(index.text):]
+    if not rows:
+        return index
+    model = load_encoder()
+    text = model.encode_document([document_text(row) for row in rows], normalize_embeddings=True,
+                                 show_progress_bar=False)
+    chunks, owners = encode_payloads(model, rows, 16)
+    if index.chunks is not None:
+        chunks = np.concatenate((index.chunks, chunks))
+        owners = np.concatenate((index.chunk_owners, owners + len(index.text)))
+    else:
+        owners += len(index.text)
+    return index._replace(text=np.concatenate((index.text, text)), chunks=chunks, chunk_owners=owners)
 
 
 def media_path(asset):
@@ -285,6 +398,8 @@ def build_index(pool, batch_size, visual_cache=None, *, text_only=False, text_ca
     if text_only:
         media = []
     checkpoint = model_key()
+    if not rows:
+        raise ValueError(f"Cannot build an index for the empty {pool} catalog")
     # Use the same text encoder for text-only and multimodal builds so either
     # run can resume the other's shards without repeating the text work.
     model = load_encoder()
@@ -341,11 +456,14 @@ def build_index(pool, batch_size, visual_cache=None, *, text_only=False, text_ca
     if failures:
         raise RuntimeError(f"{len(failures)}/{len(media)} media assets failed; the existing index was preserved")
     path = index_path(pool)
+    path.parent.mkdir(parents=True, exist_ok=True)
     save_index(path, version=INDEX_VERSION, model=checkpoint, corpus=index_digest(rows), text=text,
                visual_coverage="text_only" if text_only else "all_local_media",
                chunks=chunks, chunk_owners=chunk_owners,
                visual=np.asarray(visual, dtype=np.float32).reshape(-1, DIM),
                owners=owners, asset_indices=asset_indices, starts=starts)
+    open_index.cache_clear()
+    retrieval_index.cache_clear()
     print(f"{path}: {len(rows)} text records, {len(chunks)} payload chunks, "
           f"{len(visual)} visual windows", flush=True)
 
