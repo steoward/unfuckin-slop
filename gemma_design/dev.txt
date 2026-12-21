@@ -1,0 +1,25 @@
+Calendar · ui.shadcn.com|اختيار يوم من تقويم شاد سي ان|Select one date from a month view in shadcn
+Toggle Group · ui.shadcn.com|مجموعة أزرار تبديل في شاد سي ان|A shadcn row of related toggle controls
+Laser Flow · reactbits.dev|شعاع ليزر ينسكب فوق المحتوى|Laser light pouring down over a section
+Accordion Gallery · reactbits.dev|معرض صور يتوسع عند مرور المؤشر مع اختلاف المنظر|Hover to open a panel of parallax photography
+Chroma Grid · reactbits.dev|شبكة بطاقات رمادية يكشف الضوء ألوانها|Spotlight restores color across a grid of black and white portraits
+Stack · reactbits.dev|رزمة بطاقات يمكن رميها بالنقر والسحب|Flick cards off a pile to see the next one
+Ballpit · reactbits.dev|خلفية حوض كرات ملونة متصادمة|A pit full of bouncing spheres reacting to the cursor
+Radar · reactbits.dev|خلفية شاشة رادار متحركة|An animated sweeping radar scan behind the page
+Score gauge · bencho.dev|مؤشر قياس للنتيجة على شكل عداد|Display a score on a curved meter
+Dust delete · bencho.dev|حذف العنصر بتفتيته إلى غبار|Dissolve an item into dust on removal
+Resizable panels · bencho.dev|تغيير عرض الألواح بسحب الحدود بينها|Draggable dividers for resizing adjacent panes
+Shimmer text · bencho.dev|نص لامع عند التحميل|A glint runs across a loading message
+Text Field · affectui.com|حقل كتابة من مكتبة افكت يو اي|An affectUI input for entering text
+Ripple Button · magicui.design|زر تموج عند الضغط من ماجيك يو اي|Magic UI click effect with expanding ripples
+Icon Cloud · magicui.design|سحابة أيقونات دوارة في الفضاء|A spinning cluster of icons on a sphere
+Files · keylineicons.com|رموز المستندات والملفات من كي لاين|Keyline symbols for folders and files
+Lucide|حزمة صور متجهة تحدد الشكل بخطوط بسيطة|A collection of crisp SVG outlines for navigation
+Anime.js|تتابع زمني لحركات سي اس اس و اس في جي|Timeline engine to stagger JavaScript transitions
+Blender|تصيير فيلم ثلاثي الأبعاد بأداة مجانية|Open 3D suite for modeling characters and rendering movies
+Inspora|مكتبة إلهام للهوية البصرية والشعارات|A gallery of logo and branding inspiration
+Recharts|إنشاء رسوم إحصائية تصريحية بمكونات رياكت|Render plots from data series with React components
+Two.js|تبديل تقنية العرض دون تغيير أوامر الرسم المسطح|Use a common drawing API with SVG and WebGL backends
+Konva|رسم طبقات تفاعلية بالسحب على لوحة اتش تي ام ال|Canvas scene graph with interactive layers and draggable objects
+Lume|إضافة عناصر ثلاثية الأبعاد داخل ترميز صفحة الويب|Create a three dimensional scene using custom HTML tags
+Ola|استيفاء حركة قيمة تتغير باستمرار|Smooth out rapidly changing live values

@@ -1,0 +1,20 @@
+gd-03f850a171c94c|عنصر يربط التسمية بحقل الإدخال ويعرض الخطأ تحته|A shadcn form wrapper connecting a label and validation message
+gd-473a3e05180ff6|ماذا أعرض داخل القسم عندما لا توجد سجلات بعد|A shadcn placeholder when there are no results to display
+gd-60a7cd87c8dcfa|أزرار الانتقال بين صفحات الجدول|Move between numbered sets of table rows
+gd-284839ba25a774|حروف من رموز أسكي تتموج وتميل باتجاه الفأرة|A tilting wave of terminal characters that reacts to clicks
+gd-2f26228261865e|كشف عبارة بتقليل الضبابية حتى تصبح واضحة|Reveal typography by bringing it into focus
+gd-4d938829a18c9a|سلسلة رموز عشوائية تتحول تدريجيا إلى رسالة مقروءة|Cycle through gibberish before decoding a word like a hacker
+gd-7692e9bc8d0a22|شريط كتابة تتغير سرعته مع سرعة تمرير الصفحة|A running line of type that accelerates when I scroll faster
+gd-5c8786bd3792b8|تحريك كلمات باستمرار على منحنى متجهي|Make a sentence travel endlessly around a curved path
+gd-aaca40afb2d8f6|صورة من نقاط أحادية اللون تعود ألوانها عند مرور المؤشر|Brush away monochrome dithering with the mouse to expose the color photo
+gd-61a13ffe20dbae|انتقال بين صورتين يشبه ذوبان الأولى باستعمال خريطة إزاحة|Dissolve slides into each other using a GPU displacement map
+gd-33fd216d8d278c|قائمة تتفرع عناصرها من جذع عند فتح كل قسم|Show navigation sections like branches sprouting from a tree
+gd-239ae4ad0b0fc2|شريط لفصول الفيديو وصورة مصغرة تتحرك مع موضع التشغيل|A video chapter scrubber with a traveling thumbnail
+gd-b38e8f72e30d0a|عرض استهلاك نافذة السياق بعدد الرموز المتاحة للمحادثة|Visualize the fraction of an LLM token budget used
+gd-c151c45b8338f8|مقارنة الوقت بين المدن عند تحريك شريط الساعة|Drag through the day to compare local times around the globe
+gd-0fdc23061a9f46|اسحب الفاصل لمقارنة الصورة قبل التعديل وبعده|Drag a divider across before and after photos
+gd-2867f169e26b66|إدخال رمز التحقق لمرة واحدة يبدو كمربعات مستقلة|A single verification input styled as separate digits for a passcode
+gd-a67e05b491e1dc|شريط لتقييم الإجابة بإبهام لأعلى أو لأسفل|Ask for a positive or negative reaction to an answer
+gd-ecbee9cd47d95c|قائمة أدوات تنتشر في دائرة من زر واحد|Expand a single trigger into a wheel of tools
+gd-c8536ee3f7c326|تحديد بداية ونهاية نطاق بمقبضين على قرص|Pick both ends of an interval by turning two knobs around a circle
+gd-93ca58910c7b14|زر إضافة كبسولي ينقسم إلى خيارات بلزوجة سائلة|A pill shaped creation control that splits into gooey actions

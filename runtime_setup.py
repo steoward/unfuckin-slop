@@ -83,6 +83,10 @@ def validate_setup():
         configured_directory("UNFSLOP_SOURCE_ROOT", "source")
     counts = catalog_counts(catalog)
     model_check = {"id": MODEL_ID, "revision": REVISION, "check": "query_embedding"}
+    adapter = os.environ.get("UNFSLOP_ADAPTER")
+    if adapter and (Path(adapter) / "design_head.npz").is_file():
+        from semantic_index import model_key
+        model_check.update(name="Gemma Design", fingerprint=model_key())
     if not os.environ.get("UNFSLOP_CHECKPOINT"):
         check_model(None, None)
         return {"status": "ready", "catalog": counts, "trained": {"component": 0, "page": 0},

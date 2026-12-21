@@ -117,6 +117,8 @@ def run(args):
     semantic.validate_embeddings(vectors, len(texts))
     result = {"model": semantic.MODEL_ID, "revision": semantic.REVISION, "device": str(model.device),
               "adapter": bool(os.environ.get("UNFSLOP_ADAPTER")), "dimension": semantic.DIM}
+    if isinstance(model, semantic.DesignEncoder):
+        result.update(model="Gemma Design", base_model=semantic.MODEL_ID)
     if args.command == "check":
         result.update(status="ready", fingerprint=semantic.model_key())
         if os.environ.get("UNFSLOP_LIBRARY_DATA"):

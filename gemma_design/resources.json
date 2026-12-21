@@ -1,0 +1,272 @@
+{
+  "github.com/nextlevelbuilder/ui-ux-pro-max-skill": [
+    "UI UX Pro Max",
+    "Generate palettes, font pairings and product-specific design system rules for coding assistants",
+    "أنشئ نظام ألوان وخطوط متناسق حسب قطاع المنتج داخل مساعد البرمجة"
+  ],
+  "github.com/penpot/penpot": [
+    "Penpot",
+    "Collaborate on open source interface prototypes with inspectable design assets",
+    "أداة تصميم مفتوحة للنماذج التفاعلية والتعاون بين المصمم والمطور"
+  ],
+  "github.com/shadcn-ui/ui": [
+    "shadcn/ui source",
+    "Maintain editable component source and registry tooling in a monorepo",
+    "مستودع نشر شيفرات مكونات قابلة للتخصيص"
+  ],
+  "github.com/radix-ui/primitives": [
+    "Radix Primitives",
+    "Build unstyled dialogs and menus with focus management and keyboard support",
+    "عناصر تفاعلية بلا تنسيق مع دعم لوحة المفاتيح وإدارة التركيز"
+  ],
+  "github.com/tailwindlabs/tailwindcss": [
+    "Tailwind CSS",
+    "Compose responsive layouts with utility classes and breakpoint variants",
+    "بناء تخطيط متجاوب بفئات تنسيق صغيرة لكل حجم شاشة"
+  ],
+  "github.com/lucide-icons/lucide": [
+    "Lucide",
+    "Use a consistent family of lightweight outline SVG icons",
+    "مجموعة رموز خطية خفيفة ومتجانسة للويب"
+  ],
+  "github.com/motiondivision/motion": [
+    "Motion",
+    "Animate layout transitions, gestures, springs and scroll in React or JavaScript",
+    "انتقالات تلقائية للتخطيط وإيماءات ونوابض في رياكت"
+  ],
+  "github.com/magicuidesign/magicui": [
+    "Magic UI source",
+    "Explore open source implementation of motion effects for marketing sites",
+    "مستودع تأثيرات بصرية لصفحات التسويق"
+  ],
+  "github.com/floating-ui/floating-ui": [
+    "Floating UI",
+    "Anchor tooltips and popovers while avoiding viewport collisions",
+    "ثبّت التلميح بجانب الزر واقلب اتجاهه عند حافة الشاشة"
+  ],
+  "github.com/dip/cmdk": [
+    "cmdk",
+    "Create a searchable keyboard command palette with ranked actions",
+    "قائمة أوامر بحث سريعة قابلة للتحكم بالكيبورد"
+  ],
+  "github.com/emilkowalski/sonner": [
+    "Sonner",
+    "Show stacked temporary notification toasts with actions in React",
+    "إشعارات مؤقتة متراكبة مع زر تراجع"
+  ],
+  "github.com/davidjerleke/embla-carousel": [
+    "Embla Carousel",
+    "Control lightweight draggable slide snapping and touch carousels",
+    "معرض شرائح يدعم السحب باللمس والمحاذاة التلقائية"
+  ],
+  "github.com/clauderic/dnd-kit": [
+    "dnd kit",
+    "Implement sortable lists and drag and drop across containers",
+    "إعادة ترتيب قائمة بالسحب والإفلات بين أعمدة"
+  ],
+  "github.com/recharts/recharts": [
+    "Recharts",
+    "Compose declarative React charts with axes and data series",
+    "مكتبة مخططات بيانية لمحاور وسلاسل بيانات في رياكت"
+  ],
+  "github.com/storybookjs/storybook": [
+    "Storybook",
+    "Develop components in isolation and document interactive states as stories",
+    "اختبار وتوثيق حالات المكونات بمعزل عن التطبيق"
+  ],
+  "github.com/dequelabs/axe-core": [
+    "axe-core",
+    "Check rendered pages for automated accessibility rule violations",
+    "فحص آلي لمشاكل إمكانية الوصول في الصفحة"
+  ],
+  "github.com/microsoft/playwright": [
+    "Playwright",
+    "Run end to end browser tests across Chromium WebKit and Firefox",
+    "اختبارات شاملة لمتصفحات متعددة وتوثيقها بلقطات شاشة"
+  ],
+  "affectui.com": [
+    "affectUI",
+    "Design agent approval screens, run traces and tool call interfaces",
+    "واجهة لمراجعة طلبات موافقة الوكلاء وسجل استدعاءات الأدوات"
+  ],
+  "inspora.design": [
+    "Inspora",
+    "Browse design inspiration for brands, logos and websites",
+    "تصفح أمثلة شعارات وهويات ومواقع ملهمة"
+  ],
+  "bencho.dev": [
+    "Bencho",
+    "Explore chart microinteractions, draggable planners and press gestures",
+    "تفاعلات دقيقة للمخططات وجداول التخطيط عند الضغط والسحب"
+  ],
+  "originkit.dev": [
+    "Originkit",
+    "Explore free animated building blocks for modern sites",
+    "مكتبة قطع واجهة متحركة مجانية للمواقع الحديثة"
+  ],
+  "libraries.dev": [
+    "Libraries.dev",
+    "Find UI libraries, models and decorative effects such as a moving border glow",
+    "دليل مكتبات ونماذج للواجهات وتأثير شعاع الحواف"
+  ],
+  "reactbits.dev": [
+    "React Bits",
+    "Customize animated backgrounds, text and interactions in JavaScript or TypeScript",
+    "تخصيص خلفيات وتفاعلات ونصوص متحركة بنسخ تايب سكريبت أو جافاسكريبت"
+  ],
+  "pro.magicui.design/?ref=benjaminmo": [
+    "Magic UI Pro",
+    "Browse premium Next.js marketing sections and templates",
+    "قوالب تسويق مدفوعة جاهزة لمشاريع نكست"
+  ],
+  "ui.aceternity.com": [
+    "Aceternity UI",
+    "Browse animated Tailwind hero sections with rich visual effects",
+    "واجهات افتتاحية تفاعلية بمؤثرات تايلويند"
+  ],
+  "21st.dev": [
+    "21st.dev",
+    "Discover community React components, themes and site templates",
+    "سوق مكونات وثيمات رياكت من المجتمع"
+  ],
+  "ui.shadcn.com": [
+    "shadcn/ui docs",
+    "Set up a personal design system using the CLI and component documentation",
+    "توثيق بناء مكتبة المكونات الخاصة وتثبيتها بسطر الأوامر"
+  ],
+  "motion-primitives.com": [
+    "Motion Primitives",
+    "Combine reusable motion patterns for animated interface transitions",
+    "وحدات صغيرة لدمج حركات الانتقال داخل الواجهة"
+  ],
+  "cult-ui.com": [
+    "Cult UI",
+    "Extend shadcn with AI assistant blocks and animated components",
+    "توسيع شاد سي إن بكتل للمساعد الذكي"
+  ],
+  "animate-ui.com": [
+    "Animate UI",
+    "Replace static Base UI and Radix primitives with animated equivalents while keeping styles",
+    "تبديل العناصر البدائية بنسخ متحركة مع الحفاظ على التنسيق"
+  ],
+  "horizonx.so": [
+    "HorizonX",
+    "Find shader effects, mockups, textures and premium UI kits",
+    "حزم خامات ومؤثرات تظليل ونماذج عرض ثلاثية الأبعاد"
+  ],
+  "mobbin.com": [
+    "Mobbin",
+    "Research shipped mobile and web app flows using real product screenshots",
+    "مراجعة مسارات تطبيقات جوال منشورة عبر صور الشاشات الحقيقية"
+  ],
+  "magicui.design": [
+    "Magic UI",
+    "Browse animated landing page components and visual effects documentation",
+    "توثيق مؤثرات صفحات الهبوط وعناصرها المتحركة"
+  ],
+  "untitledui.com": [
+    "Untitled UI",
+    "Pair a Figma design system with React Aria and Tailwind components",
+    "حزمة تصميم فيجما مع مكونات رياكت أريا المطابقة"
+  ],
+  "refero.design": [
+    "Refero",
+    "Search curated UI and UX design reference screens",
+    "مرجع للبحث في واجهات وتجارب الاستخدام"
+  ],
+  "obsidianui.dev": [
+    "ObsidianUI",
+    "Preview editable React and Tailwind effects and retrieve them via a registry or MCP",
+    "معاينة مكونات تفاعلية وتنزيل ملفاتها عبر سجل أو خادم محلي"
+  ],
+  "obsidianui.dev/components": [
+    "ObsidianUI Components",
+    "Inspect interactive previews such as a pull request analytics dashboard",
+    "معاينة لوحة بيانات لمراجعة طلبات الدمج وتغيرات المستودع"
+  ],
+  "obsidianui.dev/templates": [
+    "ObsidianUI Templates",
+    "Browse full landing templates for fintech and Web3 like Project One",
+    "قالب صفحة هبوط كاملة للتقنية المالية والويب اللامركزي"
+  ],
+  "obsidianui.dev/prompts": [
+    "ObsidianUI Prompts",
+    "Find agent instructions for scroll-driven heroes with scattering tiles and text reveals",
+    "وصف جاهز لوكيل برمجة لبناء مقدمة تتناثر بطاقاتها عند التمرير"
+  ],
+  "github.com/Atharvsinh-codez/ObsidianUI": [
+    "ObsidianUI repository",
+    "Study local MCP, manifest generation and editable component registry source",
+    "الشيفرة المصدرية لخادم المكونات المحلي وإنشاء ملفات السجل"
+  ],
+  "keylineicons.com": [
+    "Keyline Icons",
+    "Match sharp or rounded corners across stroke, two-tone, duotone and filled 24px icons",
+    "أيقونات بأربع معالجات لونية وزوايا حادة أو مستديرة على شبكة موحدة"
+  ],
+  "github.com/remotion-dev/skills": [
+    "Remotion Skills",
+    "Teach a coding agent to produce videos programmatically using React",
+    "مهارات لوكيل يصنع مقاطع فيديو برمجيا برياكت"
+  ],
+  "github.com/motion-canvas/motion-canvas": [
+    "Motion Canvas",
+    "Synchronize explanatory vector animations with audio using TypeScript generators",
+    "مزامنة رسوم توضيحية مع التعليق الصوتي باستخدام مولدات تايب سكريبت"
+  ],
+  "github.com/franciscop/ola": [
+    "Ola",
+    "Smoothly interpolate frequently changing target values",
+    "تنعيم تغير قيم رقمية متتابعة من مصدر حي"
+  ],
+  "github.com/juliangarnier/anime": [
+    "Anime.js",
+    "Sequence JavaScript timelines, staggered CSS transforms and SVG animations",
+    "تسلسل حركة عناصر متتابعة زمنيا وتحريك مسارات رسومية"
+  ],
+  "github.com/ManimCommunity/manim": [
+    "Manim",
+    "Create mathematical explanations and animate equations with Python",
+    "شرح رياضي متحرك للمعادلات باستخدام بايثون"
+  ],
+  "github.com/jeremyckahn/shifty": [
+    "Shifty",
+    "Tween plain object values with a TypeScript engine",
+    "محرك تايب سكريبت للاستيفاء الزمني لقيم الكائنات"
+  ],
+  "github.com/jonobr1/two.js": [
+    "Two.js",
+    "Draw 2D shapes using a renderer independent SVG Canvas or WebGL API",
+    "رسم ثنائي الأبعاد بواجهة موحدة لمحركات عرض مختلفة"
+  ],
+  "github.com/airbnb/lottie-web": [
+    "Lottie Web",
+    "Play After Effects JSON animations in the browser",
+    "عرض ملفات حركة مصدرة من أفتر إفكتس مباشرة داخل المتصفح"
+  ],
+  "github.com/CreateJS/TweenJS": [
+    "TweenJS",
+    "Chain animations of properties on CreateJS display objects",
+    "ربط حركات خصائص عناصر العرض في كرييت جي إس"
+  ],
+  "github.com/lume/lume": [
+    "Lume",
+    "Place GPU accelerated 3D objects using custom HTML elements",
+    "عناصر اتش تي ام ال مخصصة لعرض مجسمات بتسريع رسومي"
+  ],
+  "github.com/mattdesl/gifenc": [
+    "gifenc",
+    "Quantize colors and encode animated GIF frames in JavaScript",
+    "ترميز صور جيف المتحركة وتقليص لوحة الألوان"
+  ],
+  "github.com/konvajs/konva": [
+    "Konva",
+    "Interact with draggable shapes and layers on an HTML5 canvas",
+    "تحرير طبقات وأشكال تفاعلية قابلة للسحب فوق كانفاس"
+  ],
+  "github.com/blender/blender": [
+    "Blender",
+    "Model, rig, animate and render 3D scenes in an open source suite",
+    "برنامج مفتوح للنمذجة والتحريك وبناء هياكل المجسمات والتصيير"
+  ]
+}

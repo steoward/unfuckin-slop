@@ -1,0 +1,28 @@
+Budget donut|Show remaining monthly spend in a hollow pie
+Week planner|Drag appointments across seven columns
+Task board|Reorder a kanban task with the mouse
+Dither chart|Use a halftone pattern under a trend line
+Web search|Trace the pages an assistant opened during research
+Filter chips|Select multiple search facets as pills
+Sankey diagram|Follow how each dollar of revenue gets distributed
+Halftone globe|A dotted map wrapped around a rotating planet
+Voice recording|Show the sound level as I record a message
+Uptime bars|A row of daily service health indicators
+Image ripple|Liquid waves flow across the picture
+Roadmap|Present planned and released work on a timeline
+Image generation|Visualize progress while AI creates a picture
+Date range|Pick the start and end dates of a trip
+Live vote|An interactive poll showing counts as they change
+Audio trim|Cut a clip down by dragging the start and end
+Seat map|Choose an available seat from a seating plan
+Hold to delete|Require a sustained press before removing an item
+Status picker|Choose a new availability state
+Format bar|Inline rich text formatting options
+Jelly tabs|Elastic motion between active sections
+Flap board|Mechanical flipping display like an old station sign
+Price chart|Visualize how the price moved over time
+AI autocomplete|Predict the end of my sentence as I type
+Selection actions|Show actions when I highlight a word
+Private balance|Hide the money amount from onlookers
+Page peel|Curl the corner as if turning paper
+Network graph|Explore connections between nodes

@@ -1,0 +1,82 @@
+{
+  "gd-845dff761b2978": {
+    "ar": "أريد اختيار ألوان وخطوط لمنتج صحي عبر مهارة لمساعد كتابة الكود",
+    "en": "Which coding skill recommends typography for different industries?"
+  },
+  "gd-c0d4875dd605f7": {
+    "ar": "بديل فيجما حر يتيح للفريق صنع نموذج قابل للنقر",
+    "en": "An open workspace for designers to coedit prototypes and hand them to engineers"
+  },
+  "gd-b9937e7a89a105": {
+    "ar": "أبني نافذة حوار من الصفر وأحتاج أساسا يتولى تنقل التركيز دون فرض مظهر",
+    "en": "Headless accessible controls for a keyboard operated menu"
+  },
+  "gd-b2ebd97d3c8fae": {
+    "ar": "أريد تغيير عدد الأعمدة حسب العرض بأسماء أصناف داخل الوسوم",
+    "en": "Which framework uses responsive utility tokens directly in markup?"
+  },
+  "gd-036f10c675f649": {
+    "ar": "فقاعة الشرح تختفي عند طرف المتصفح وأريدها أن تغير موضعها",
+    "en": "Keep a popup on screen when its anchor approaches a corner"
+  },
+  "gd-1dbbe7ced0eeca": {
+    "ar": "أبحث عن تنفيذ شبيه بقائمة إجراءات محرر الأكواد عند ضغط اختصار",
+    "en": "Spotlight style action finder triggered by a hotkey"
+  },
+  "gd-72921887c5a9d5": {
+    "ar": "بعد حفظ الملف أظهر رسالة عابرة توفر إمكانية التراجع",
+    "en": "A React snackbar stack after saving several files"
+  },
+  "gd-9aa7ef7104e7e3": {
+    "ar": "أحتاج شريط صور يتوقف عند أقرب صورة بعد رفع الإصبع",
+    "en": "A small carousel engine with swipe and snap points"
+  },
+  "gd-a2517a52a15e49": {
+    "ar": "كيف أنقل البطاقات بين قوائم كانبان بالفأرة",
+    "en": "A sorting toolkit to reorder tasks between swimlanes"
+  },
+  "gd-77884e06cdb61b": {
+    "ar": "أين أعرض كل حالات الزر وأختبرها خارج الموقع",
+    "en": "Build a living gallery of isolated component states"
+  },
+  "gd-ffda5b0730f284": {
+    "ar": "كيف أكتشف أخطاء النفاذ الرقمي تلقائيا في شجرة الصفحة",
+    "en": "Audit the DOM for WCAG issues from a test runner"
+  },
+  "gd-e8a6ea38f92e42": {
+    "ar": "أريد تكرار رحلة الشراء آليا على محركات تصفح مختلفة",
+    "en": "Exercise checkout on three browser engines from one test suite"
+  },
+  "gd-45f9c7ca5a5bf6": {
+    "ar": "أصمم شاشة يرى فيها المستخدم ما ينفذه مساعده ويصرح له بالمتابعة",
+    "en": "A library for AI run histories and human permission gates"
+  },
+  "gd-85fad192dc9362": {
+    "ar": "أبحث عن خامات وشيدرز ومجسمات جاهزة لعرض منتجي",
+    "en": "Where can I pick up shaders along with polished 3D product mockups?"
+  },
+  "gd-4cbb37161e28c1": {
+    "ar": "أريد نظام فيجما تتوفر له نسخة برمجية بعناصر أريا",
+    "en": "A Figma kit that ships a corresponding accessible React Aria library"
+  },
+  "gd-2af6fd5348955c": {
+    "ar": "هل توجد حزمة رموز يمكن تحويل أطرافها بين الدائرية والحادة دون تغيير أسمائها",
+    "en": "Icons that keep the same name across corner variants and four paint styles"
+  },
+  "gd-0a09b687d088cc": {
+    "ar": "أريد لوكيل البرمجة أن ينتج فيديو من مكونات رياكت",
+    "en": "Which agent skill turns React compositions into video?"
+  },
+  "gd-699ac1b796124e": {
+    "ar": "صنع فيلم تعليمي لعرض برهان هندسي ببايثون",
+    "en": "Animate a calculus proof with Python"
+  },
+  "gd-7bbe62dd538a48": {
+    "ar": "لدي ملف جيسون من برنامج أدوبي للحركة وأريد تشغيله في الويب",
+    "en": "Run a Bodymovin export on a webpage"
+  },
+  "gd-e144bea2239e2b": {
+    "ar": "تحويل إطارات مصفوفات البكسلات إلى صورة متحركة محدودة الألوان",
+    "en": "Pack RGBA frames into a looping indexed palette GIF"
+  }
+}
