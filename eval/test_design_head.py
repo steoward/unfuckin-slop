@@ -73,13 +73,21 @@ class ProfileTests(unittest.TestCase):
                 (root / "catalog" / name).write_text(
                     json.dumps(original + [{"id": "gd-extra-" + pool, "title": "new"}])
                 )
-            settings = dict(model="base", catalog=str(active))
+            settings = dict(catalog=str(active))
             with (
                 patch.object(s, "model_key", return_value="verified"),
                 patch.object(s, "build_index") as build,
                 patch.object(s, "open_index"),
             ):
+                build.side_effect = RuntimeError("index failed")
+                with self.assertRaises(RuntimeError):
+                    stage(settings.copy(), root, new)
+                self.assertFalse(new.exists())
+                build.reset_mock(side_effect=True)
                 stage(settings.copy(), root, new)
+                self.assertEqual(os.environ["UNFSLOP_MODEL"], s.MODEL_ID)
+                config = json.loads((new / "config.json").read_bytes())
+                self.assertEqual(Path(config["catalog"]), new.resolve() / "catalog")
                 self.assertEqual(build.call_count, 2)
                 with self.assertRaises(FileExistsError):
                     stage(settings.copy(), root, new)

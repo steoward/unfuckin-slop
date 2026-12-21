@@ -109,7 +109,7 @@ def fit(run: str, corpus: bytes, questions: dict):
         raise ValueError("Repeated evaluation query")
     torch.manual_seed(SEED)
     rng = random.Random(SEED)
-    model = load_encoder(adapter=False)
+    model = load_encoder(adapter=False, fresh=True)
     print("base", flush=True)
     scores = {"base": evaluate(model, rows, cases)}
     pairs = []

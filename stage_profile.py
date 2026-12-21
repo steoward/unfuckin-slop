@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import shutil
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
 import semantic_index as semantic
@@ -16,6 +17,17 @@ def read(path):
 
 
 def stage(settings, release_dir, destination):
+    destination = destination.resolve()
+    if destination.exists():
+        raise FileExistsError(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=destination.parent) as tmp:
+        folder = Path(tmp) / "profile"
+        build(settings.copy(), release_dir, folder, destination)
+        folder.rename(destination)
+
+
+def build(settings, release_dir, destination, final):
     active = Path(settings["catalog"]).resolve()
     report = read(release_dir / "release.json")
     if report.get("passed") is not True:
@@ -37,7 +49,7 @@ def stage(settings, release_dir, destination):
     shutil.copyfile(release_dir / "release.json", destination / "release.json")
     media = settings.get("media-root", str(active / "media"))
     os.environ.update(
-        UNFSLOP_MODEL=settings["model"],
+        UNFSLOP_MODEL=settings.get("model", semantic.MODEL_ID),
         UNFSLOP_ADAPTER=str(adapter),
         UNFSLOP_LIBRARY_DATA=str(catalog),
         UNFSLOP_INDEX_ROOT=str(catalog),
@@ -66,7 +78,8 @@ def stage(settings, release_dir, destination):
         if count:
             semantic.build_index(pool, 32)
             semantic.open_index(pool)
-    settings.update(catalog=str(catalog), adapter=str(adapter))
+    catalog = final / "catalog"
+    settings.update(catalog=str(catalog), adapter=str(final / "inference"))
     settings.update({"index-root": str(catalog), "media-root": media})
     (destination / "config.json").write_text(
         json.dumps(settings, indent=2), encoding="utf8"
