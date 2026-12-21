@@ -1,0 +1,52 @@
+Circular Text|Arrange a caption like a rotating seal
+Falling Text|The headline breaks loose and drops under gravity
+Fuzzy Text|Make the lettering look like analog television static
+Glitch Text|Show a title with broken chromatic channels
+Masked Heading|Clip a photograph to the inside of oversized letters
+Particle Text|Have dots assemble into a word
+Rotating Text|Cycle different endings to a sentence
+Scroll Reveal|Progressively expose words as I move down the page
+Shiny Text|Send a highlight through the type
+Split Flap Text|Airport departures board that flips individual characters
+Text Cursor|Leave little words behind a moving mouse
+Text Type|Simulate live typing with a flashing caret
+True Focus|Move sharpness from word to word
+Variable Proximity|Get bolder type near the mouse pointer
+Blob Cursor|A squishy fluid mass chases the mouse
+Click Spark|Emit small sparks wherever I tap
+Crosshair|Draw an aiming reticle over the pointer
+Electric Border|Outline a panel with flickering lightning
+Glare Hover|Sweep a reflection across the hovered element
+Image Trail|Leave a sequence of photographs along my cursor path
+Logo Loop|A seamless ticker of partner logos
+Magnet|Pull a button toward an approaching pointer
+Orbit Images|Photos revolving around a central point
+Pixel Transition|Swap between views using blocks that flip in stages
+Ripple Distortion|Warp a photograph with ripples of water
+Sticker Peel|Grab a corner and pull the label off the surface
+Target Cursor|Little brackets that snap around hover targets
+Spotlight Card|Illuminate a panel around the mouse position
+Staggered Menu|Open the links one after another with a slight delay
+Stepper|Show how many steps remain in a multi-stage form
+Tilted Card|Follow pointer movement with a perspective rotation
+Bell Toggle|Mute and unmute notifications with a ringing bell
+Flip Card|Turn a card over to read the other side
+Hold Button|Trigger a dangerous action only after a long press
+Key Reveal|Temporarily read a masked credential while pressing an icon
+Mention Deck|Suggest people while typing an at sign
+Pulse Heart|Heartbeat feedback after liking something
+Swipe Toast|Dismiss a brief message with a flick
+Tear Ticket|Rip off part of a digital admission stub
+Time Wheel|Spin the digits to set an alarm
+Voice Pill|A capsule indicates that my microphone is active
+Aurora|Northern lights drifting behind the copy
+Beams|Luminous columns moving across the background
+Dot Grid|Pointer deflects evenly spaced points
+Galaxy|Outer space backdrop filled with stars
+Gradient Blinds|Vertical slats split a gradient into strips
+Hyperspeed|Simulate racing down an illuminated freeway
+Light Rays|Shafts of sunlight streaming from one point
+Liquid Chrome|A reflective metal surface flows like water
+Pixel Snow|Retro square snowflakes drifting down
+Silk|Subtle folds of shiny fabric in motion
+Waves|Swaying lines behind a heading

@@ -2,6 +2,8 @@
 
 Run EmbeddingGemma 2 for local semantic search, use your design catalog to assemble verified UI references, and audit rendered websites in headless Chromium.
 
+See [Gemma Design v5](gemma_design/V5.md) for the optional design retrieval profile and its [benchmark results](gemma_design/release.json). Its adapter, projection weights and catalog remain private.
+
 ## Run the model
 
 From this checkout, with [uv installed](https://docs.astral.sh/uv/getting-started/installation/):

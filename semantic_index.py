@@ -123,7 +123,62 @@ def adapter_files(root):
     config = root / "adapter_config.json"
     if not config.is_file() or not weights:
         raise FileNotFoundError(f"Missing adapter configuration or weights in {root}")
-    return [config, *weights]
+    head = root / "design_head.npz"
+    return [config, *weights, *([head] if head.is_file() else [])]
+
+
+class DesignEncoder:
+    """Gemma Design projects metadata only. Payload chunks keep the LoRA text space."""
+
+    def __init__(self, encoder, path):
+        self.encoder = encoder
+        with np.load(path, allow_pickle=False) as head:
+            self.mix = head["mix"]
+            self.projection = head["projection"]
+        if (self.mix.shape != (2, 4) or self.projection.shape != (DIM, DIM)
+                or not np.isfinite(self.projection).all() or not np.isfinite(self.mix).all()
+                or np.any(self.mix < 0) or not np.allclose(self.mix.sum(axis=1), 1)):
+            raise ValueError("Invalid Gemma Design projection")
+
+    def __getattr__(self, name):
+        return getattr(self.encoder, name)
+
+    def __getitem__(self, key):
+        return self.encoder[key]
+
+    @staticmethod
+    def fields(text):
+        lines = text.splitlines()
+        if len(lines) < 3:
+            return text, text, 0
+        words = lines[2].split()
+        long = len(words) > 32
+        summary = " ".join(words[:16]) if long else lines[0].split(" · ")[0] + ". " + lines[2]
+        return " ".join(words[:32]), summary, int(long)
+
+    def project(self, long, doc, lead, full, summary):
+        weights = self.mix[np.asarray(long, dtype=np.intp)]
+        vectors = sum(x * weights[:, i:i+1] for i, x in enumerate((doc, lead, full, summary)))
+        vectors += vectors @ self.projection
+        vectors /= np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-12)
+        return validate_embeddings(vectors, len(long))
+
+    def encode_document(self, texts, *, batch_size=32, normalize_embeddings=True,
+                        show_progress_bar=False, convert_to_tensor=False):
+        single = isinstance(texts, str)
+        texts = [texts] if single else list(texts)
+        if texts:
+            leads, summaries, lengths = zip(*(self.fields(text) for text in texts))
+            options = dict(batch_size=batch_size, normalize_embeddings=True, show_progress_bar=show_progress_bar)
+            doc = self.encoder.encode_document(texts, **options)
+            others = [self.encoder.encode_query(list(values), **options) for values in (leads, texts, summaries)]
+            vectors = self.project(lengths, doc, *others)
+        else:
+            vectors = np.empty((0, DIM), dtype=np.float32)
+        if convert_to_tensor:
+            import torch
+            vectors = torch.from_numpy(vectors).to(self.encoder.device)
+        return vectors[0] if single else vectors
 
 
 def load_encoder(vision=False, adapter=True, *, fresh=False):
@@ -167,7 +222,13 @@ def create_encoder(source, device, adapter_path, vision, offline):
     if model[0].model.config.model_type != "embedding_gemma2":
         raise ValueError("The loaded model is not EmbeddingGemma 2")
     if adapter_path:
-        model.load_adapter(adapter_path)
+        head = Path(adapter_path) / "design_head.npz"
+        # This text-only specialization keeps the original multimodal encoder
+        # for both visual windows and screenshot queries.
+        if not (vision and head.is_file()):
+            model.load_adapter(adapter_path)
+            if head.is_file():
+                model = DesignEncoder(model, head)
     return model
 
 
@@ -442,6 +503,8 @@ def encode_asset(model, asset, checkpoint, cache_dir):
 
 
 def encode_payloads(model, rows, batch_size):
+    if isinstance(model, DesignEncoder):
+        model = model.encoder
     entries = ((owner, chunk) for owner, row in enumerate(rows)
                if (payload := row.get("full_prompt"))
                for chunk in payload_chunks(model.tokenizer, payload))

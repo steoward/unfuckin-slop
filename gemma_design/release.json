@@ -1,0 +1,95 @@
+{
+  "fingerprint": "eb7ceb6a2ed1975bb9d480e369396d44228d832024156d81aeec0b39d012894c",
+  "adapter_sha256": {
+    "adapter_config.json": "f5935d4677e10529fe757bf299f07e199a7743a96cdb79f9ef1bb0959b522b29",
+    "adapter_model.safetensors": "59c0a41649010c73e0011a23b79c2055f5b0356d74dcba30ea5edd0e65fad410",
+    "design_head.npz": "f46d8b352e25a2b4b30ba9064ec58787cd3ccb1559a36223cb16209df41b5da4"
+  },
+  "components": {
+    "records": 10782,
+    "base": {
+      "legacy_test": {
+        "n": 964,
+        "top1": 0.8848547717842323,
+        "top5": 0.9429460580912863,
+        "mrr": 0.9118513470491648
+      },
+      "resources_ar": {
+        "n": 20,
+        "top1": 0.1,
+        "top5": 0.3,
+        "mrr": 0.17691541767679042
+      },
+      "unseen_ar": {
+        "n": 20,
+        "top1": 0.15,
+        "top5": 0.45,
+        "mrr": 0.2702272598593163
+      },
+      "resources_en": {
+        "n": 20,
+        "top1": 0.4,
+        "top5": 0.65,
+        "mrr": 0.521695165945166
+      },
+      "unseen_en": {
+        "n": 20,
+        "top1": 0.15,
+        "top5": 0.6,
+        "mrr": 0.34134487899650556
+      }
+    },
+    "Gemma Design": {
+      "legacy_test": {
+        "n": 964,
+        "top1": 0.8921161825726142,
+        "top5": 0.9553941908713693,
+        "mrr": 0.9208270460877095
+      },
+      "resources_ar": {
+        "n": 20,
+        "top1": 0.5,
+        "top5": 0.65,
+        "mrr": 0.5692693134769804
+      },
+      "unseen_ar": {
+        "n": 20,
+        "top1": 0.4,
+        "top5": 0.65,
+        "mrr": 0.5235394348463881
+      },
+      "resources_en": {
+        "n": 20,
+        "top1": 0.7,
+        "top5": 0.95,
+        "mrr": 0.7799479166666666
+      },
+      "unseen_en": {
+        "n": 20,
+        "top1": 0.45,
+        "top5": 0.75,
+        "mrr": 0.5906638701799991
+      }
+    }
+  },
+  "showcases": {
+    "records": 328,
+    "base": {
+      "legacy_test": {
+        "n": 40,
+        "top1": 0.95,
+        "top5": 0.975,
+        "mrr": 0.9666666666666668
+      }
+    },
+    "Gemma Design": {
+      "legacy_test": {
+        "n": 40,
+        "top1": 1.0,
+        "top5": 1.0,
+        "mrr": 1.0
+      }
+    }
+  },
+  "passed": true
+}
