@@ -42,3 +42,46 @@ class DesignHeadTests(unittest.TestCase):
         self.assertEqual(
             s.DesignEncoder.fields("one line"), ("one line", "one line", 0)
         )
+
+
+class ProfileTests(unittest.TestCase):
+    def test_staging_preserves_original_and_deduplicates(self):
+        import hashlib
+        import json
+        from stage_profile import stage
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}):
+            root = Path(tmp)
+            active, new = root / "active", root / "new"
+            active.mkdir()
+            (root / "inference").mkdir()
+            (root / "catalog").mkdir()
+            sums = {}
+            for name in (
+                "adapter_config.json",
+                "adapter_model.safetensors",
+                "design_head.npz",
+            ):
+                (root / "inference" / name).write_bytes(b"test")
+                sums[name] = hashlib.sha256(b"test").hexdigest()
+            report = dict(passed=True, fingerprint="verified", adapter_sha256=sums)
+            (root / "release.json").write_text(json.dumps(report))
+            for pool in ("components", "showcases"):
+                name = pool + "_meta.json"
+                original = [{"id": "gd-" + pool, "title": "local"}]
+                (active / name).write_text(json.dumps(original))
+                (root / "catalog" / name).write_text(
+                    json.dumps(original + [{"id": "gd-extra-" + pool, "title": "new"}])
+                )
+            settings = dict(model="base", catalog=str(active))
+            with (
+                patch.object(s, "model_key", return_value="verified"),
+                patch.object(s, "build_index") as build,
+                patch.object(s, "open_index"),
+            ):
+                stage(settings.copy(), root, new)
+                self.assertEqual(build.call_count, 2)
+                with self.assertRaises(FileExistsError):
+                    stage(settings.copy(), root, new)
+            self.assertEqual(len(json.loads((active / name).read_bytes())), 1)
+            self.assertEqual(len(json.loads((new / "catalog" / name).read_bytes())), 2)

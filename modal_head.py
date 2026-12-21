@@ -318,43 +318,6 @@ def context(run: str):
     print(fit_context.remote(run, examples))
 
 
-@app.function(image=image, gpu=GPU, volumes=MOUNT, timeout=600, cpu=4, memory=16384)
-def extra_features(extra):
-    import numpy as np
-
-    from semantic_index import load_encoder, model_key
-
-    volume.reload()
-    os.environ.update(
-        UNFSLOP_DEVICE="cuda", UNFSLOP_ADAPTER=str(V2 / "inference"), HF_HUB_OFFLINE="1"
-    )
-    model = load_encoder()
-    assert model_key() == get(V2 / "evaluation.json")["fingerprint"]
-    dst = ROOT / "runs/design-head-features"
-    for pool, texts in extra.items():
-        lead = [
-            " ".join(t.splitlines()[2].split()[:32]) if len(t.splitlines()) >= 3 else t
-            for t in texts
-        ]
-        items = {"full": texts, "lead": lead, "summary": [summary(t) for t in texts]}
-        feats = {
-            k: model.encode_query(
-                v, normalize_embeddings=True, show_progress_bar=False, batch_size=48
-            )
-            for k, v in items.items()
-        }
-        feats["doc"] = model.encode_document(
-            texts, normalize_embeddings=True, show_progress_bar=False, batch_size=48
-        )
-        np.savez(dst / (pool + "-extra.npz"), **feats)
-        volume.commit()
-
-
-@app.local_entrypoint()
-def supplement():
-    extra_features.remote(get(Path(".slop-cache/catalog-extra.json")))
-
-
 @app.function(image=image, gpu=GPU, volumes=MOUNT, timeout=1800, cpu=8, memory=32768)
 def verify_release(run: str, tasks):
     import shutil
