@@ -2,6 +2,8 @@
 
 Run EmbeddingGemma 2 for local semantic search, use your design catalog to assemble verified UI references, and audit rendered websites in headless Chromium.
 
+[Gemma Design V6.1](gemma_design/HUMAN.md) adds a human-trained screenshot preference head. The skill uses it to compare matched renders. [Sahwa demo](https://steoward.github.io/unfuckin-slop/)
+
 See [Gemma Design v5](gemma_design/V5.md) for the optional design retrieval profile and its [benchmark results](gemma_design/release.json). Its adapter, projection weights and catalog remain private.
 
 ## Run the model

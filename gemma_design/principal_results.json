@@ -1,0 +1,290 @@
+[
+  {
+    "expected": "maren-hero",
+    "query": "Specialty single-origin coffee roastery, immersive cinematic coffee product photography, Arabic RTL ecommerce, editorial typography and coffee collection",
+    "baseline": "vertex",
+    "candidate": "maren-hero"
+  },
+  {
+    "expected": "maren-hero",
+    "query": "محمصة قهوة مختصة بواجهة متجر عربية وصورة فوتوغرافية للقهوة تملأ الصفحة وتنسيق تحريري",
+    "baseline": "cozypaws",
+    "candidate": "maren-hero"
+  },
+  {
+    "expected": "vertex",
+    "query": "A tool for merchants to launch shops, rotating previews of templates in perspective",
+    "baseline": "outfit-carousel",
+    "candidate": "vertex"
+  },
+  {
+    "expected": "vertex",
+    "query": "حل سحابي للتجار مع شريط عرض دوار لنماذج المحلات",
+    "baseline": "outfit-carousel",
+    "candidate": "fashion-lookbook"
+  },
+  {
+    "expected": "daisy-wild",
+    "query": "Cologne campaign, motion on one side, citrus colored details on the other",
+    "baseline": "daisy-wild",
+    "candidate": "daisy-wild"
+  },
+  {
+    "expected": "daisy-wild",
+    "query": "زجاجة برفان على يمين الشاشة ومشهد متحرك على يسارها",
+    "baseline": "daisy-wild",
+    "candidate": "daisy-wild"
+  },
+  {
+    "expected": "fashion-lookbook",
+    "query": "Show outfits as a circle of people seen from above, with a tiled overview",
+    "baseline": "look-circle",
+    "candidate": "fashion-lookbook"
+  },
+  {
+    "expected": "fashion-lookbook",
+    "query": "كتالوج أزياء يمكن تبديله بين مسار دائري وصفوف من الصور",
+    "baseline": "outfit-carousel",
+    "candidate": "fashion-lookbook"
+  },
+  {
+    "expected": "building-atlas",
+    "query": "Index of fictional towers presented as a nocturnal architecture journal",
+    "baseline": "building-atlas",
+    "candidate": "building-atlas"
+  },
+  {
+    "expected": "building-atlas",
+    "query": "موسوعة ناطحات سحاب ومشاريع هندسية ليلية",
+    "baseline": "building-atlas",
+    "candidate": "building-atlas"
+  },
+  {
+    "expected": "boutique-rail",
+    "query": "Cream designer showroom where I can slide hangers along a bar",
+    "baseline": "clothes-rail",
+    "candidate": "boutique-rail"
+  },
+  {
+    "expected": "boutique-rail",
+    "query": "صالة تسوق راقية تتيح تصفح قطع الثياب على شماعات",
+    "baseline": "clothing-rail",
+    "candidate": "boutique-rail"
+  },
+  {
+    "expected": "velorah-hero",
+    "query": "Creative team homepage with a translucent menu lens over moving footage",
+    "baseline": "orvante-agency",
+    "candidate": "velorah-hero"
+  },
+  {
+    "expected": "velorah-hero",
+    "query": "شركة إنتاج مرئي بمشهد يملأ الشاشة وعدسة زجاج في الأعلى",
+    "baseline": "facet-glass-hero",
+    "candidate": "velorah-hero"
+  },
+  {
+    "expected": "medusa-jellyfish-hero",
+    "query": "Pull apart a synthetic jellyfish in a browser based science exhibit",
+    "baseline": "medusa-jellyfish-hero",
+    "candidate": "medusa-jellyfish-hero"
+  },
+  {
+    "expected": "medusa-jellyfish-hero",
+    "query": "تجربة علمية لفصل أجزاء كائن مائي ميكانيكي",
+    "baseline": "medusa-jellyfish-hero",
+    "candidate": "medusa-jellyfish-hero"
+  },
+  {
+    "expected": "maren-hero",
+    "query": "A full canvas still photograph of handmade leather goods crossed by hairline rules with a slanted instant print",
+    "baseline": "laptop-portfolio",
+    "candidate": "maren-hero"
+  },
+  {
+    "expected": "maren-hero",
+    "query": "تصميم تحريري لمتجر ساعات فاخرة، صورة تغطي الشاشة مع لقطة ورقية مائلة",
+    "baseline": "boutique-rail",
+    "candidate": "boutique-rail"
+  },
+  {
+    "expected": "vertex",
+    "query": "Show off a web store creation service through a 3D arc of website previews",
+    "baseline": "work-ribbon",
+    "candidate": "vertex"
+  },
+  {
+    "expected": "vertex",
+    "query": "خدمة تصميم متاجر مع بطاقات منحنية في الفراغ",
+    "baseline": "work-ribbon",
+    "candidate": "vertex"
+  },
+  {
+    "expected": "building-atlas",
+    "query": "Architectural encyclopedia in dark tones featuring imaginary landmarks",
+    "baseline": "building-atlas",
+    "candidate": "building-atlas"
+  },
+  {
+    "expected": "building-atlas",
+    "query": "سجل ليلي للعمارة يعرض مباني من وحي الخيال",
+    "baseline": "building-atlas",
+    "candidate": "building-atlas"
+  },
+  {
+    "expected": "daisy-wild",
+    "query": "Present a perfume in two columns beside a lifestyle clip",
+    "baseline": "daisy-wild",
+    "candidate": "daisy-wild"
+  },
+  {
+    "expected": "daisy-wild",
+    "query": "عرض روائح جديدة في عمودين أحدهما فيديو والآخر تفاصيل الشراء",
+    "baseline": "daisy-wild",
+    "candidate": "daisy-wild"
+  },
+  {
+    "expected": "404-planet",
+    "query": "Hosting provider missing page with a looping planet in space and 404",
+    "baseline": "404-planet",
+    "candidate": "404-planet"
+  },
+  {
+    "expected": "404-planet",
+    "query": "صفحة خطأ 404 لكوكب في الفضاء",
+    "baseline": "404-planet",
+    "candidate": "404-planet"
+  },
+  {
+    "expected": "sportswear-store",
+    "query": "Athletic knit apparel landing page in light orchid for runners",
+    "baseline": "sportswear-store",
+    "candidate": "sportswear-store"
+  },
+  {
+    "expected": "sportswear-store",
+    "query": "متجر ملابس رياضية بلون بنفسجي فاتح",
+    "baseline": "sportswear-store",
+    "candidate": "sportswear-store"
+  },
+  {
+    "expected": "kids-store",
+    "query": "Premium children's clothing storefront for toddlers",
+    "baseline": "kids-store",
+    "candidate": "kids-store"
+  },
+  {
+    "expected": "kids-store",
+    "query": "متجر لملابس الأطفال الفاخرة",
+    "baseline": "clothes-rail",
+    "candidate": "kids-store"
+  },
+  {
+    "expected": "coffee-rewards",
+    "query": "Mobile loyalty app for coffee shop rewards",
+    "baseline": "coffee-rewards",
+    "candidate": "coffee-rewards"
+  },
+  {
+    "expected": "coffee-rewards",
+    "query": "تطبيق جوال لمكافآت المقاهي",
+    "baseline": "coffee-rewards",
+    "candidate": "coffee-rewards"
+  },
+  {
+    "expected": "kids-store",
+    "query": "A homepage for a toddler romper collection",
+    "baseline": "kids-store",
+    "candidate": "kids-store"
+  },
+  {
+    "expected": "kids-store",
+    "query": "متجر أزياء المواليد والصغار",
+    "baseline": "clothes-rail",
+    "candidate": "kids-store"
+  },
+  {
+    "expected": "sportswear-store",
+    "query": "Showcase technical jerseys for a new training gear brand",
+    "baseline": "sportswear-store",
+    "candidate": "sportswear-store"
+  },
+  {
+    "expected": "sportswear-store",
+    "query": "اعرض تشكيلة ألبسة الجري والتمارين",
+    "baseline": "sportswear-store",
+    "candidate": "sportswear-store"
+  },
+  {
+    "expected": "coffee-rewards",
+    "query": "A mobile app showing how many lattes until my free drink",
+    "baseline": "coffee-rewards",
+    "candidate": "coffee-rewards"
+  },
+  {
+    "expected": "coffee-rewards",
+    "query": "تطبيق جوال يحسب أختام شراء اللاتيه لمشروب مجاني",
+    "baseline": "coffee-rewards",
+    "candidate": "coffee-rewards"
+  },
+  {
+    "expected": "404-planet",
+    "query": "Page not found orbiting a world among stars 404",
+    "baseline": "404-planet",
+    "candidate": "404-planet"
+  },
+  {
+    "expected": "404-planet",
+    "query": "صفحة مفقودة بين النجوم تدور حول جرم سماوي 404",
+    "baseline": "404-planet",
+    "candidate": "404-planet"
+  },
+  {
+    "expected": "maren-hero",
+    "query": "Front cover composition for a tea brand, photograph from edge to edge with print-style typography",
+    "baseline": "orvante-agency",
+    "candidate": "maren-hero"
+  },
+  {
+    "expected": "maren-hero",
+    "query": "واجهة متجر بن بصورة كبيرة تملأ الشاشة وتخطيط مجلة أنيقة",
+    "baseline": "cozypaws",
+    "candidate": "maren-hero"
+  },
+  {
+    "expected": "vertex",
+    "query": "Sell site-building subscriptions with a 3D wheel of sample shops",
+    "baseline": "vertex",
+    "candidate": "vertex"
+  },
+  {
+    "expected": "vertex",
+    "query": "قوالب محلات تدور على حلقة في موقع لإنشاء متاجر",
+    "baseline": "outfit-carousel",
+    "candidate": "vertex"
+  },
+  {
+    "expected": "building-atlas",
+    "query": "Black background digital catalog of urban structures and architectural landmarks",
+    "baseline": "work-ribbon",
+    "candidate": "building-atlas"
+  },
+  {
+    "expected": "building-atlas",
+    "query": "دليل العمائر والمباني على خلفية مظلمة",
+    "baseline": "digitwist-hero",
+    "candidate": "building-atlas"
+  },
+  {
+    "expected": "daisy-wild",
+    "query": "Scent bottle on one side, video beside it, split product presentation",
+    "baseline": "daisy-wild",
+    "candidate": "daisy-wild"
+  },
+  {
+    "expected": "daisy-wild",
+    "query": "تقديم منتج عطري بمساحة منفصلة للفيلم بجواره",
+    "baseline": "daisy-wild",
+    "candidate": "daisy-wild"
+  }
+]

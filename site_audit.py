@@ -236,6 +236,28 @@ _AUDIT_JS = r"""(() => {
     return r.width >= 120 && r.height >= 120;
   }).length;
 
+  const features = new Set();
+  const projected = new Map();
+  for (const el of document.querySelectorAll('body *')) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 40 || r.height < 24 || r.bottom <= 0 || r.top >= vh ||
+        r.right <= 0 || r.left >= vw) continue;
+    const css = getComputedStyle(el);
+    if (css.visibility === 'hidden' || +css.opacity === 0) continue;
+    if (parseFloat(css.fontSize) >= vw * 0.11 && r.width >= vw * 0.45 &&
+        (+css.opacity < 0.5 || css.color.startsWith('rgba(')) && el.textContent.trim())
+      features.add('oversized_watermark');
+    const matrix = new DOMMatrixReadOnly(css.transform === 'none' ? undefined : css.transform);
+    if (Math.abs(matrix.b) > 0.04 && r.width >= 65 &&
+        (el.matches('img') || el.querySelector('img') || css.backgroundImage.includes('url(')))
+      features.add('tilted_photo');
+    if (!matrix.is2D && (Math.abs(matrix.m13) > 0.01 || Math.abs(matrix.m43) > 1)) {
+      const parent = el.parentElement;
+      projected.set(parent, (projected.get(parent) || 0) + 1);
+    }
+  }
+  if ([...projected.values()].some(n => n >= 3)) features.add('perspective_carousel');
+
   const h1 = document.querySelector('h1');
   const h1Style = h1 ? getComputedStyle(h1) : null;
   const sections = document.querySelectorAll('section, article, main > div, header, footer, canvas').length;
@@ -243,6 +265,7 @@ _AUDIT_JS = r"""(() => {
 
   return {
     title: document.title,
+    observedFeatures: [...features],
     viewport: [vw, vh],
     scrollWidth: docEl.scrollWidth,
     scrollHeight: docEl.scrollHeight,
@@ -302,6 +325,9 @@ def evaluate_dom_against_contract(snapshot, contract=None, *, console_errors=0, 
         warnings.append("svg_only_visuals: large SVG graphics used without real raster photography, video, or canvas")
 
     if contract:
+        for feature in contract.get("required_features", []):
+            if feature not in snapshot.get("observedFeatures", []):
+                issues.append(f"missing_reference_feature: {feature}")
         expected_polarity = (contract.get("palette") or {}).get("theme_polarity")
         if expected_polarity in {"dark", "light"} and bg_lum is not None:
             actual_polarity = "dark" if bg_lum < 0.35 else "light"
@@ -424,6 +450,14 @@ def audit_url(
                     cdp.call("Page.navigate", {"url": url})
                     time.sleep(wait_ms / 1000.0)
                     cdp.call("Runtime.evaluate", {"expression": "document.fonts.ready", "awaitPromise": True})
+                    cdp.call("Page.bringToFront")
+                    # Wait for finite entrance transitions without blocking on infinite loops.
+                    cdp.call("Runtime.evaluate", {"expression": """Promise.race([
+                        Promise.allSettled(document.getAnimations().filter(a =>
+                            a.playState === 'running' && a.effect &&
+                            a.effect.getComputedTiming().endTime <= 3000).map(a => a.finished)),
+                        new Promise(resolve => setTimeout(resolve, 3200))
+                    ]).then(() => true)""", "awaitPromise": True})
                     time.sleep(0.25)
 
                     eval_res = cdp.call("Runtime.evaluate", {"expression": _AUDIT_JS, "returnByValue": True})

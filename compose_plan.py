@@ -157,7 +157,10 @@ def _select_principal(brief, catalogs, blueprint_id, limit):
     rich_designs = [r for r in design_cands if contracts[r["id"]]["provenance_tier"] in RICH_TIERS or contracts[r["id"]]["richness_score"] >= 0.40]
     rich_pages = [r for r in page_cands if contracts[r["id"]]["provenance_tier"] in RICH_TIERS or contracts[r["id"]]["richness_score"] >= 0.40]
     rank_pool = {}
-    if rich_designs or rich_pages:
+    mobile = [r for r in design_cands if contracts[r["id"]]["viewport_scope"] == "mobile_screen"]
+    if wants_mobile and mobile:
+        rank_pool["designs"] = mobile
+    elif rich_designs or rich_pages:
         if rich_designs:
             rank_pool["designs"] = rich_designs
         if rich_pages:
@@ -171,13 +174,39 @@ def _select_principal(brief, catalogs, blueprint_id, limit):
         else:
             rank_pool = {"designs": designs, "components": comp_pages}
 
-    backend, hit_lists = compose_rank.rank_slots(rank_pool, [brief], max(40, limit * 6))
+    head = compose_rank.principal_head()
+    backend, hit_lists = compose_rank.rank_slots(
+        rank_pool, [brief], max(40, limit * 6), **({"head": head} if head else {})
+    )
     hits = hit_lists[0] if hit_lists else []
     if not hits:
         pool, row = all_candidates[0]
         c = contracts.get(row["id"]) or design_system.extract_design_system(row, include_code=False)
         return row, pool, 0.0, c, [], backend
 
+    rescored = _score_principals(hits, contracts)
+    if head:
+        # Compare on the same candidate pool. The query head can over-correct
+        # for unseen references that share a topic with its training examples.
+        _, base_lists = compose_rank.rank_slots(rank_pool, [brief], max(40, limit * 6))
+        base = _score_principals(base_lists[0], contracts)
+        if prefer_original(base, rescored):
+            rescored = base
+            backend += "_original_margin"
+
+    _, best_sem, best_row, best_pool, best_sys = rescored[0]
+    alternatives = rescored[1 : max(1, limit)]
+    return best_row, best_pool, best_sem, best_sys, alternatives, backend
+
+
+def prefer_original(base, adapted):
+    if min(len(base), len(adapted)) < 2 or base[0][2]["id"] == adapted[0][2]["id"]:
+        return False
+    margin = base[0][0] - base[1][0]
+    return margin >= 0.10 and margin > adapted[0][0] - adapted[1][0]
+
+
+def _score_principals(hits, contracts):
     rescored = []
     for row, pool, score in hits:
         c = contracts.get(row["id"]) or design_system.extract_design_system(row, include_code=False)
@@ -185,11 +214,7 @@ def _select_principal(brief, catalogs, blueprint_id, limit):
         spec_bonus = 0.02 if c["provenance_tier"] == "verified_source_bundle" else 0.0
         eff = float(score) + 0.04 * c["richness_score"] + scope_bonus + spec_bonus
         rescored.append((eff, float(score), row, pool, c))
-    rescored.sort(key=lambda item: (-item[0], -item[1], item[2]["id"]))
-
-    _, best_sem, best_row, best_pool, best_sys = rescored[0]
-    alternatives = rescored[1 : max(1, limit)]
-    return best_row, best_pool, best_sem, best_sys, alternatives, backend
+    return sorted(rescored, key=lambda item: (-item[0], -item[1], item[2]["id"]))
 
 
 def _build_principal_export(row, pool, score, material_cache):
@@ -321,6 +346,9 @@ def run(args, brief, catalogs):
         }
         if used_model:
             inference.update(model=MODEL_ID, revision=REVISION)
+        if principal_backend and principal_backend.startswith("gemma2_adapter") and (head := compose_rank.principal_head()):
+            import hashlib
+            inference["principal_head_sha256"] = hashlib.sha256(head.read_bytes()).hexdigest()
 
         result = {
             "status": "ok" if (export_dir and principal_summary) else "shortlist",
@@ -350,6 +378,15 @@ def run(args, brief, catalogs):
                 "items": list(entries.values()),
                 "inference": inference,
             }
+            if brief and principal_backend and principal_backend.startswith("gemma2_adapter"):
+                if visual := compose_rank.visual_head():
+                    import hashlib
+                    inference.update(visual_model="Gemma Design V6",
+                                     visual_sha256=hashlib.sha256(visual.read_bytes()).hexdigest())
+                packet["visual_candidates"] = compose_rank.visual_candidates(brief, catalogs.get("designs", []))
+                result["visual_references"] = [
+                    {k: v for k, v in hit.items() if k != "asset"} for hit in packet["visual_candidates"]
+                ]
             if auto_slots:
                 packet["composition_slots"] = auto_slots
                 packet["uncovered_slots"] = []

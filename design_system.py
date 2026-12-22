@@ -52,6 +52,8 @@ BARE_PRIMITIVE_ID_RE = re.compile(
 )
 
 MECHANIC_PATTERNS = (
+    ("entrance_sequence", re.compile(r"\b(?:entrance|staggered entrance|rises? in turn)\b", re.I)),
+    ("video_crossfade", re.compile(r"\b(?:loop|video|clip)\s+cross[- ]?fades?\b", re.I)),
     ("scroll_scrub", re.compile(r"\bscroll[- ]?(?:scrub|driven|locked|progress|trigger)|ScrollTrigger\b", re.I)),
     ("drag_rotation_inertia", re.compile(r"\b(?:drag[- ]to[- ]rotate|turntable|inertia|360°|pointer(?:down|move))\b", re.I)),
     ("webgl_shader", re.compile(r"\b(?:webgl|glsl|shader|fragmentShader|vertexShader|raymarch)\b", re.I)),
@@ -67,7 +69,7 @@ MECHANIC_PATTERNS = (
     ("accordion_reveal", re.compile(r"\baccordion\b|grid-template-rows\s*:\s*0fr", re.I)),
     ("audio_synthesis", re.compile(r"\b(?:AudioContext|Web Audio|oscillator|wavetable)\b", re.I)),
     ("smooth_scroll", re.compile(r"\blenis\b|locomotive[- ]scroll", re.I)),
-    ("reduced_motion", re.compile(r"prefers-reduced-motion", re.I)),
+    ("reduced_motion", re.compile(r"prefers-reduced-motion|\breduced motion\b", re.I)),
 )
 
 STACK_PATTERNS = (
@@ -132,6 +134,9 @@ def _extract_fonts(body):
         cand = m.group(1).strip(" *`.,;")
         if cand.casefold() not in GENERIC_FONT_NAMES and not cand.lower().startswith(("http", "use ", "the ")):
             families.append(cand)
+    # Markdown briefs often list weights after a bold family name.
+    for m in re.finditer(r"\*\*([A-Z][A-Za-z0-9 -]{1,45})\*\*\s+(?=[1-9]00\b)", body):
+        families.append(re.sub(r" (?:Italic|Regular|Bold)$", "", m.group(1)))
     families = _dedupe(families)
     type_lines = []
     for line in body.splitlines():
@@ -168,6 +173,9 @@ def _extract_palette(body):
         body,
         re.I,
     )
+    fallback = re.search(r"(?i)\bpage fallback\s+`?(#[0-9a-f]{6})\b", body)
+    if not bg_match and fallback:
+        bg_match = fallback
     if bg_match:
         lum = _hex_luminance(bg_match.group(1))
         if lum is not None:
@@ -381,6 +389,11 @@ def extract_design_system(row, *, include_code=False):
         "palette": palette,
         "layout_architecture": layout,
         "motion_choreography": motion,
+        "required_features": [key for key, pattern in (
+            ("perspective_carousel", r"(?i)(?:true 3d perspective ring|3d carousel ring)"),
+            ("tilted_photo", r"(?i)tilted (?:photo|polaroid)"),
+            ("oversized_watermark", r"(?i)giant (?:italic )?watermark"),
+        ) if re.search(pattern, body)],
         "media_specs": {
             "reference_remote_urls": media_urls,
             "local_media_count": len(row.get("media") or []),
@@ -395,7 +408,7 @@ def query_requests_mobile(query):
     q = (query or "").lower()
     return bool(
         re.search(
-            r"\b(?:mobile\s+(?:app|screen|ui)|iphone|ios\s+(?:app|screen)|phone\s+(?:mockup|screen|frame)|android\s+screen)\b",
+            r"\b(?:mobile\s+(?:\w+\s+){0,2}(?:app|screen|ui)|تطبيق\s+(?:جوال|هاتف|موبايل)|شاشة\s+(?:جوال|الهاتف)|iphone|ios\s+(?:app|screen)|phone\s+(?:mockup|screen|frame)|android\s+screen)\b",
             q,
         )
     )

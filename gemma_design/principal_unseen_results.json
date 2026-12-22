@@ -1,0 +1,114 @@
+[
+  {
+    "expected": "album-flow",
+    "query": "Dark music streaming homepage where album covers slide in a three-dimensional fan",
+    "before": "album-flow",
+    "after": "album-flow",
+    "guarded": "album-flow"
+  },
+  {
+    "expected": "album-flow",
+    "query": "منصة موسيقى سوداء للتنقل بين أغلفة الألبومات المجسمة",
+    "before": "album-flow",
+    "after": "album-flow",
+    "guarded": "album-flow"
+  },
+  {
+    "expected": "virtual-fitting",
+    "query": "Spatial virtual dressing room with a male model in a bright lounge surrounded by a floating arc",
+    "before": "virtual-fitting",
+    "after": "virtual-fitting",
+    "guarded": "virtual-fitting"
+  },
+  {
+    "expected": "virtual-fitting",
+    "query": "تجربة قياس ملابس لرجل في غرفة معيشة مضيئة بقائمة مقوسة عائمة",
+    "before": "virtual-fitting",
+    "after": "virtual-fitting",
+    "guarded": "virtual-fitting"
+  },
+  {
+    "expected": "cozypaws",
+    "query": "Friendly full-screen pet supplies store with animal photography",
+    "before": "cozypaws",
+    "after": "cozypaws",
+    "guarded": "cozypaws"
+  },
+  {
+    "expected": "cozypaws",
+    "query": "واجهة متجر مستلزمات الحيوانات الأليفة بصورة واسعة",
+    "before": "cozypaws",
+    "after": "cozypaws",
+    "guarded": "cozypaws"
+  },
+  {
+    "expected": "mostar-guide",
+    "query": "Balkan tourism page about Mostar that unfolds like a movie on scroll",
+    "before": "mostar-guide",
+    "after": "mostar-guide",
+    "guarded": "mostar-guide"
+  },
+  {
+    "expected": "mostar-guide",
+    "query": "دليل سياحي لمدينة موستار بمشاهد سينمائية تتوالى عند التمرير",
+    "before": "portal-hero",
+    "after": "portal-hero",
+    "guarded": "portal-hero"
+  },
+  {
+    "expected": "photo-globe",
+    "query": "A design studio proposal written as a letter illustrated by a sphere of photos",
+    "before": "photo-globe",
+    "after": "photo-globe",
+    "guarded": "photo-globe"
+  },
+  {
+    "expected": "photo-globe",
+    "query": "رسالة شخصية من استوديو لعميل جديد مع كرة أرضية من الصور",
+    "before": "photo-globe",
+    "after": "photo-globe",
+    "guarded": "photo-globe"
+  },
+  {
+    "expected": "adhd-planner",
+    "query": "Quiet landing page promoting a day planner for people with ADHD",
+    "before": "nebula-hero",
+    "after": "nebula-hero",
+    "guarded": "nebula-hero"
+  },
+  {
+    "expected": "adhd-planner",
+    "query": "صفحة تعريفية هادئة لتطبيق تنظيم اليوم لمن يعاني تشتت الانتباه",
+    "before": "adhd-planner",
+    "after": "adhd-planner",
+    "guarded": "adhd-planner"
+  },
+  {
+    "expected": "space-planet",
+    "query": "Educational astronomy homepage filling the screen with a planet",
+    "before": "space-planet",
+    "after": "404-planet",
+    "guarded": "space-planet"
+  },
+  {
+    "expected": "space-planet",
+    "query": "منصة لتعليم الفلك بواجهة كوكب يملأ الشاشة",
+    "before": "space-planet",
+    "after": "orbis-nft-landing",
+    "guarded": "space-planet"
+  },
+  {
+    "expected": "spin-product",
+    "query": "Interactive clothing product page on gray with a spinning silver puffer jacket model",
+    "before": "spin-product",
+    "after": "spin-product",
+    "guarded": "spin-product"
+  },
+  {
+    "expected": "spin-product",
+    "query": "صفحة شراء على خلفية رمادية لعارض يدور بسترة فضية منتفخة",
+    "before": "spin-product",
+    "after": "spin-product",
+    "guarded": "spin-product"
+  }
+]

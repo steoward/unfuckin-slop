@@ -99,12 +99,37 @@ def indexed_catalog(pool):
     return None, {}
 
 
-def semantic_scores(pool, records, queries, limit):
+def principal_head():
+    root = os.environ.get("UNFSLOP_ADAPTER")
+    path = Path(root) / "principal_head.npz" if root else None
+    return path if path and path.is_file() else None
+
+
+def project_principal(vectors, path):
+    # Only adapt briefs near the training distribution. Never mutate cached query vectors.
+    with np.load(path, allow_pickle=False) as head:
+        keys, values = head["keys"], head["values"]
+    if (keys.ndim != 2 or keys.shape != values.shape or not len(keys)
+            or keys.shape[1] != semantic.DIM or not np.isfinite(keys).all()
+            or not np.isfinite(values).all()):
+        raise ValueError("Invalid principal retrieval weights")
+    scores = vectors @ keys.T
+    strength = np.clip((scores.max(axis=1, keepdims=True) - 0.57) / 0.06, 0, 1)
+    adapted = vectors + strength * (scores @ values)
+    norm = np.linalg.norm(adapted, axis=1, keepdims=True)
+    if np.any(norm < 1e-8) or not np.isfinite(norm).all():
+        raise ValueError("Invalid projected query")
+    return np.where(strength > 0, adapted / norm, vectors)
+
+
+def semantic_scores(pool, records, queries, limit, *, head=None):
     label = "showcases" if pool == "designs" else pool
     index, positions = indexed_catalog(label)
     indexed = [row for row in records if row["id"] in positions]
     candidates = [row for row in records if row["id"] not in positions]
     vectors = query_vectors(tuple(queries))
+    if head is not None:
+        vectors = project_principal(vectors, head)
     indexed_scores = np.empty((0, len(queries)), dtype=np.float32)
     if indexed:
         indices = [positions[row["id"]] for row in indexed]
@@ -127,13 +152,75 @@ def semantic_scores(pool, records, queries, limit):
     return indexed + candidates, np.concatenate((indexed_scores, scores), axis=0), narrowed
 
 
+def visual_head():
+    parent = os.environ.get("UNFSLOP_ADAPTER")
+    file = Path(parent) / "gemma_design_v6.npz" if parent else None
+    return file if file and file.is_file() else None
+
+
+def visual_scores(index, vector, path):
+    with np.load(path, allow_pickle=False) as weights:
+        residual = weights["projection"]
+        q = vector - weights["qmean"]
+        q = q + q @ residual
+        if q.shape != (semantic.DIM,) or not np.isfinite(q).all():
+            raise ValueError("Invalid V6 query projection")
+        gallery = np.zeros((len(index.text), semantic.DIM), dtype=np.float32)
+        np.add.at(gallery, index.owners, index.visual)
+        gallery /= np.maximum(np.linalg.norm(gallery, axis=1, keepdims=True), 1e-8)
+        per_design = (gallery - weights["vmean"]) @ q
+        # Keep the most relevant moment within each video.
+        moments = index.visual @ q
+        order = np.lexsort((-moments, -per_design[index.owners]))
+        return per_design[index.owners], order
+
+
+def visual_candidates(brief, designs, limit=3):
+    """Rank actual media independently of which records have implementation specs."""
+    index, positions = indexed_catalog("showcases")
+    if index is None or not index.visual.size:
+        return []
+    # V5 video windows were embedded without the text-only adapter.
+    use_adapter = not (Path(os.environ.get("UNFSLOP_ADAPTER", "")) / "design_head.npz").is_file()
+    encoder = semantic.load_encoder(adapter=use_adapter)
+    vector = encode_queries(encoder, (brief,))[0]
+    path = visual_head()
+    if path:
+        scores, order = visual_scores(index, vector, path)
+    else:
+        scores = index.visual @ vector
+        order = np.argsort(-scores, kind="stable")
+    available = {positions[r["id"]]: r for r in designs if r["id"] in positions}
+    seen, results = set(), []
+    for slot in order:
+        owner = int(index.owners[slot])
+        if owner in seen or owner not in available:
+            continue
+        row = available[owner]
+        assets = row.get("media") or []
+        asset_index = int(index.asset_indices[slot])
+        if not 0 <= asset_index < len(assets):
+            continue
+        asset = assets[asset_index]
+        try:
+            semantic.verified_media_path(asset)
+        except (OSError, ValueError):
+            continue
+        seen.add(owner)
+        results.append(dict(id=row["id"], source=row.get("source_url"), asset=asset,
+                            start=float(index.starts[slot]), similarity=float(scores[slot])))
+        if len(results) == limit:
+            break
+    return results
+
+
 def semantic_backend(narrowed=False):
     if os.environ.get("UNFSLOP_ADAPTER"):
         return "gemma2_adapter_rerank" if narrowed else "gemma2_adapter"
     return "gemma2_rerank" if narrowed else "gemma2_base"
 
 
-def rank_slots(catalogs, queries, limit):
+def rank_slots(catalogs, queries, limit, *, head=None):
     ranked = [[] for _ in queries]
     backends = set()
     for pool, records in catalogs.items():
@@ -142,7 +229,7 @@ def rank_slots(catalogs, queries, limit):
         lex_matrix = lexical_scores(records, queries)
         lex_by_id = {row["id"]: lex_matrix[i] for i, row in enumerate(records)}
         try:
-            candidates, scores, narrowed = semantic_scores(pool, records, queries, limit)
+            candidates, scores, narrowed = semantic_scores(pool, records, queries, limit, **({"head": head} if head else {}))
             if scores.shape != (len(candidates), len(queries)) or not np.isfinite(scores).all():
                 raise ValueError("Invalid similarity scores")
             backend = semantic_backend(narrowed)

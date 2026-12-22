@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from source_bundle import resolve_file, safe_relative, sha256_file
 from semantic_index import MODEL_ID, REVISION, verified_media_path
 
-COMPOSED_INFERENCE_BACKENDS = {"gemma2_base", "lexical"}
+COMPOSED_INFERENCE_BACKENDS = {"gemma2_base", "gemma2_adapter", "lexical"}
 
 
 def reusable_source(delivery):
@@ -176,8 +176,44 @@ def _export_principal(staging, principal):
     }
 
 
+def _visual_evidence(staging, hits):
+    """Sample private review frames. Never place them among reusable source files."""
+    import subprocess
+    evidence = []
+    for i, hit in enumerate(hits):
+        asset = hit["asset"]
+        entry = {k: hit[k] for k in ("id", "source", "similarity", "start")}
+        entry.update(role="reference_only", asset_sha256=asset["sha256"],
+                     rights=asset.get("rights"), frames=[])
+        evidence.append(entry)
+        try:
+            path = verified_media_path(asset)
+            offsets = (0, 2, 5) if asset["kind"] == "video" else (0,)
+            for offset in offsets:
+                stamp = hit["start"] + offset
+                cmd = ["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe"]
+                if stamp:
+                    cmd.extend(["-ss", str(stamp)])
+                cmd.extend(["-i", str(path), "-frames:v", "1", "-vf",
+                            "scale=720:720:force_original_aspect_ratio=decrease",
+                            "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"])
+                frame = subprocess.run(cmd, capture_output=True, check=True, timeout=20).stdout
+                if not frame:
+                    break
+                name = f"visual_review/{i+1}-{offset}.jpg"
+                (staging / name).parent.mkdir(exist_ok=True)
+                (staging / name).write_bytes(frame)
+                entry["frames"].append(dict(path=name, seconds=stamp,
+                                            sha256=hashlib.sha256(frame).hexdigest()))
+            if not entry["frames"]:
+                entry["error"] = "No frame decoded"
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            entry["error"] = type(exc).__name__
+    return evidence
+
+
 def export_packet(packet, destination):
-    """No execution, network access or overwriting. Export only verified bytes."""
+    """Export verified sources and local review frames without executing catalog code."""
     destination = Path(destination).resolve()
     if destination.exists():
         raise FileExistsError(f"Export destination already exists: {destination}")
@@ -290,6 +326,8 @@ def export_packet(packet, destination):
                     "complete_build_verified": False}
         if principal is not None:
             manifest["principal_reference"] = _export_principal(staging, principal)
+        if "visual_candidates" in packet:
+            manifest["visual_references"] = _visual_evidence(staging, packet["visual_candidates"])
         if composed_slots is not None:
             manifest["composition_slots"] = composed_slots
             manifest["inference"] = packet["inference"]

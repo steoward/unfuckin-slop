@@ -1,0 +1,75 @@
+{
+  "sha256": "f7537c126ffb11b969c039d80f35a6f817ee3b01ab6c5b5454dd89091325410a",
+  "train": 249,
+  "test": 88,
+  "p": {
+    "n": 732,
+    "correct": 730,
+    "accuracy": 0.9972677595628415,
+    "by_type": [
+      1.0,
+      0.9959016393442623,
+      0.9959016393442623
+    ]
+  },
+  "m": {
+    "n": 176,
+    "correct": 174,
+    "accuracy": 0.9886363636363636,
+    "by_type": [
+      0.9886363636363636,
+      0.9886363636363636
+    ]
+  },
+  "c": {
+    "n": 976,
+    "correct": 862,
+    "accuracy": 0.8831967213114754,
+    "by_type": [
+      0.819672131147541,
+      0.9631147540983607,
+      0.9590163934426229,
+      0.7909836065573771
+    ]
+  },
+  "raw": {
+    "top1": 68,
+    "top5": 76,
+    "mrr": 0.8213648582587745
+  },
+  "v6": {
+    "top1": 72,
+    "top5": 81,
+    "mrr": 0.8683503049980321
+  },
+  "modal": "https://modal.com/apps/steoward/main/ap-SQmDfMRzhbLFsR6m4AESuq",
+  "references": [
+    "interactive-coffee-roast-level-slider",
+    "audio-showcase",
+    "jesper-landberg-portfolio"
+  ],
+  "still_review": {
+    "v5": {
+      "preference": 18.70025086019133,
+      "diagnostic": {
+        "original": 0.9994635530472754,
+        "contrast": 0.0005325098798218922,
+        "detail": 6.153281379273576e-08,
+        "occlusion": 3.8755400889689e-06
+      }
+    },
+    "v6": {
+      "preference": 14.701121652299907,
+      "diagnostic": {
+        "original": 0.9994779781615104,
+        "contrast": 4.656699095765679e-05,
+        "detail": 6.071430587915398e-07,
+        "occlusion": 0.0004748477044731069
+      }
+    }
+  },
+  "motion_review": {
+    "v6": 11.41612707972597,
+    "stalled": 2.7364123396292097
+  }
+}
