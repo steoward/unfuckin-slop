@@ -1,0 +1,96 @@
+:root{--cream:#fff6e4;--peach:#ffc998;--ink:#142a27}
+body{background:#0b211f}
+.harvest{height:max(680px,100svh);isolation:isolate;position:relative;background:#102426;overflow:hidden;display:flex;align-items:center;padding:0 7%}
+.harvest:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#03131885,transparent 20%,transparent 67%,#001614ab),linear-gradient(270deg,#051e26a3,transparent 58%),url(guji.png) 30% 46%/cover}
+header{direction:rtl;height:11.5%;border:0}
+.logo{font:700 44px/1 Ruq;letter-spacing:0;text-align:center}
+.logo small{font:600 8px/1 Poppins;letter-spacing:1.3px;margin-top:9px}
+nav{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
+nav a:first-child{color:inherit}
+nav a:hover{color:var(--peach)}
+.tools{direction:ltr}
+.tools button{background:#0d1c1c59;border-color:#fff7}
+.lead{padding-bottom:1%;text-shadow:0 2px 16px #05181960}
+.lead h1{font:700 min(7.3vw,11.2vh)/1.23 Ruq;margin:0 0 34px}
+.lead em{color:var(--peach);font-weight:400}
+.lead p{font-size:clamp(17px,1.38vw,25px);line-height:1.8}
+.choices,.bottom,.bottom a,.field,.lab{display:flex;align-items:center}
+.choices{gap:30px;margin-top:34px}
+.choices .cta{margin:0;background:var(--cream);color:#1c322a;gap:24px;text-shadow:none}
+.choices button{padding-block:6px;border-bottom:1px solid #fff8}
+.choices span{color:var(--peach);margin-right:6px}
+.choices button:hover,.bottom a:hover{color:var(--peach)}
+.bottom,.lab{justify-content:space-between;position:absolute;left:4.5%;right:4.5%}
+.bottom{bottom:4.5%}
+.bottom a{font-size:15px;gap:14px}
+.bottom svg{width:38px;height:38px;border:var(--hair);border-radius:50%;padding:8px;transform:rotate(-90deg)}
+.field{gap:18px}
+.field i{font:italic 44px/1 'Playfair Display'}
+.field span{font:12px/1.45 'Inter Tight';letter-spacing:2px;border-left:var(--hair);padding-left:16px}
+.pin{position:absolute;left:38%;top:56%;width:44px;height:44px;background:#fcf3dc;color:#23392c;font:30px/1 'Inter Tight';border-radius:50%;box-shadow:0 3px 14px #391d1455}
+.pin:before{content:"";position:absolute;inset:-9px;border:1px solid #fff9;border-radius:50%;animation:pulse 3s infinite}
+.pin:hover,.pin:focus-visible{transform:scale(1.12)}
+@keyframes pulse{50%{transform:scale(1.3);opacity:.25}}
+.lab{height:11%;border-bottom:var(--hair)}
+.lab a,.lab h2{font:700 35px/1 Ruq;margin:0}
+.lab h2{font:400 20px Plex}
+#name{margin:0}
+.lab button svg{margin-left:6px}
+@media(min-aspect-ratio:2/1){.harvest:before{background-size:cover,cover,auto 110%;background-repeat:no-repeat;background-position:center,center,left center}.harvest{background:#081d24}}
+@media(max-width:1000px){.harvest{padding:0 4.5%}.choices{gap:16px}.choices .cta{padding:14px 18px;gap:12px}.pin{left:34%}}
+@media(max-width:800px){
+.harvest{height:max(770px,100svh);align-items:flex-end;padding:0 6% 8%;background:#081f21}
+.harvest:before{background:linear-gradient(#02171e83,transparent 23%,transparent 61%,#081f21 100%),url(guji.png) 20% 0/auto 100%;inset:0 0 34%;background-repeat:no-repeat}
+header{height:10%}.logo{font-size:33px}.logo small{font-size:6px}
+.lead{width:100%;text-align:center;padding:0}
+.lead h1{font-size:min(12vw,6.5vh);line-height:1.25;margin-bottom:18px}
+.lead h1 br{display:none}.lead em{display:block}
+.lead p{font-size:15px}.choices{margin-top:22px;justify-content:center;flex-wrap:wrap;gap:16px;font-size:14px}
+.choices .cta{padding:12px 15px;gap:10px}
+.bottom{display:none}.pin{left:64%;top:32%;width:37px;height:37px}
+.lab{height:9%}.lab a{font-size:28px}.lab h2{font-size:15px}.lab button{font-size:13px}
+}
+@media(max-width:360px){.choices{gap:11px}.choices .cta{padding:12px}.choices svg{display:none}}
+@media(prefers-reduced-motion:reduce){.pin:before{animation:none}}
+@media(min-width:801px){
+.harvest{background:#faf3df;color:#21362c;padding:0 6%}
+.harvest:before{right:49%;background:linear-gradient(#0818123d,transparent 15%,transparent 80%,#04180c55),url(guji.png) 22% center/cover}
+nav{left:auto;right:13%;transform:none;gap:2vw;font-size:15px}
+.tools,.field{color:#fff6e4}
+.lead{text-shadow:none;width:37%;margin-top:12px}
+.lead h1{font-size:min(6.65vw,10.6vh)}
+.lead em{color:#9d391e}
+.lead p{font-size:clamp(16px,1.25vw,24px)}
+.choices .cta{background:#153f32;color:#fff6e4}
+.choices button{border-color:#936039}
+.choices span{color:#9d391e}
+.pin{left:33%;top:63%}
+.bottom svg{border-color:#153f3266}
+.bottom a:hover,.choices button:hover,nav a:hover,nav button:hover{color:#ae4725}
+}
+@media(max-width:800px){
+.harvest{background:#faf3df;color:#20392b}
+header{color:#fff6e4}
+.harvest:before{inset:0 0 40%;background:url(guji.png) 20% center/cover}
+.lead{text-shadow:none}
+.lead em,.choices span{color:#9d391e}
+.choices .cta{background:#153f32;color:#fff6e4}
+.choices button{border-color:#936039}
+}
+@media(min-width:801px) and (max-width:1180px){
+nav{font-size:14px;gap:1.3vw;right:12%}
+.lead{width:41%}
+.choices{gap:15px;font-size:14px;white-space:nowrap}
+.choices .cta{gap:10px;padding:14px 18px}
+}
+@media(min-width:801px) and (max-width:975px){
+nav{display:none}.mobile{display:block}
+.choices{flex-wrap:wrap}
+}
+@media(max-width:800px) and (min-width:545px){
+.harvest{height:max(920px,100svh);padding-bottom:5%}
+.harvest:before{background-position:4% 50%}
+.lead h1{font-size:55px}
+}
+@media(max-width:380px){.choices{gap:10px}.choices .cta{padding:12px 14px}.choices svg{display:none}}
+@media(min-aspect-ratio:2/1){.harvest:before{background-size:cover,cover;background-position:center,center}}

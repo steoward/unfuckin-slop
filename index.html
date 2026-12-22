@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,"><title>صَحوة | قهوة من مرتفعات إثيوبيا</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="roastery.css"><link rel="stylesheet" href="harvest.css">
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+<symbol id="bag" viewBox="0 0 24 24"><path d="M4 7h16l1 15H3L4 7zM8 9V6a4 4 0 0 1 8 0v3"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.8"/><path d="m16.5 16.5 5 5"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M22 12H2m7-7-7 7 7 7"/></symbol>
+<symbol id="menu" viewBox="0 0 24 24"><path d="M2 8h20M2 16h20"/></symbol>
+</svg>
+<main>
+<section class="harvest" id="home">
+<header>
+<a class="logo" href="#home">صَحْوَة<small>SAHWA ROASTERS</small></a>
+<nav><a href="#roaster">جرّب التحميص</a><a href="#shop">محاصيلنا</a><button data-action="brew">دليل التحضير</button><button data-action="story">حكايتنا</button></nav>
+<div class="tools">
+<button aria-label="السلة" data-action="cart"><svg><use href="#bag"/></svg><b id="count">0</b></button>
+<button aria-label="بحث" data-action="find"><svg><use href="#search"/></svg></button>
+<button class="mobile" aria-label="القائمة" data-action="menu"><svg><use href="#menu"/></svg></button>
+</div>
+</header>
+<div class="lead">
+<h1>من قِمَم قوجي<br><em>إلى فِنجانك.</em></h1>
+<p>قهوة إثيوبية نحمّصها في الرياض على ذوقك.<br>فيها عطر الياسمين وحلاوة الخوخ والعسل.</p>
+<div class="choices">
+<a class="cta" href="#roaster">حمّصها على ذوقك <svg><use href="#arrow"/></svg></a>
+<button data-product="0" data-level="0">اطلب قوجي <span>٦٤ ر.س</span></button>
+</div>
+</div>
+<button class="pin" aria-label="تفاصيل محصول قوجي" data-product="0" data-level="0">+</button>
+<div class="bottom">
+<a href="#shop"><svg><use href="#arrow"/></svg> استكشف المحاصيل</a>
+<div class="field" dir="ltr"><i>Guji</i> <span>ETHIOPIA<br>OROMIA</span></div>
+</div>
+</section>
+<section class="hero" id="roaster" aria-label="مختبر التحميص">
+<div class="lab"><a href="#home">صَحْوَة</a><h2>جرّب التحميص</h2><button data-action="cart"><svg><use href="#bag"/></svg> السلّة</button></div>
+<div class="mark" aria-hidden="true">SAHWA</div>
+<div class="origin"><h2 id="name">قوجي</h2><div id="place">إثيوبيا</div>
+<div class="switch"><button aria-label="المحصول السابق" data-step="-1"><svg><use href="#arrow"/></svg></button>
+<span dir="ltr" id="number">01 / 03</span><button aria-label="المحصول التالي" data-step="1"><svg><use href="#arrow"/></svg></button></div></div>
+<div id="dust" aria-hidden="true"></div>
+<div class="stage"><canvas aria-label="حبّة بن ثلاثية الأبعاد، اسحب لتدويرها أو استخدم السهمين" id="bean" tabindex="0"></canvas>
+<span class="hint">⟲ &nbsp; اسحب لتدوير الحبّة</span></div>
+<button class="print" data-product="0"><span><img src="bags.png" alt="عبوة المحصول"></span><i id="caption">Guji, Ethiopia</i></button>
+<div class="controls">
+<div class="level" aria-live="polite"><div>تحميص <strong id="degree">متوسط</strong> <bdi id="temp">209°C</bdi></div><p id="notes"></p></div>
+<div class="tuner">
+<label for="roast">اضبط درجة التحميص</label>
+<input id="roast" type="range" min="0" max="100" value="12" dir="ltr">
+<div class="ticks" dir="ltr"><button data-roast="0">فاتح</button><button data-roast="50">متوسط</button><button data-roast="100">داكن</button></div>
+</div>
+<button id="buy" class="cta" data-product="0"><svg><use href="#bag"/></svg> اختر الطحنة <span id="price">64 ر.س</span></button>
+</div>
+</section>
+<section id="shop"><h2>محاصيلنا</h2><div id="list"></div></section>
+</main>
+<footer><a href="#home">صَحوة ↑</a><span>الرياض، المملكة العربية السعودية</span></footer>
+<dialog aria-labelledby="title"><div class="bar"><h2 id="title"></h2><button aria-label="إغلاق" data-action="close">×</button></div><div id="panel"></div></dialog>
+<script src="shop.js"></script><script type="module">import("./bean.js").catch(()=>{const el=document.querySelector(".stage");el.classList.add("fallback");el.querySelector("canvas").remove();el.insertAdjacentHTML("afterbegin",photo(current));refresh()})</script>
+</html>
+
+
+
+
+
